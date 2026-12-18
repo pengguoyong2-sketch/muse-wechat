@@ -1,6 +1,6 @@
 # Muse WeChat · 让公众号里的字动起来
 
-**[在线体验排版工作台](https://pengguoyong2-sketch.github.io/muse-wechat/)**　·　[在线预览 32 种动效](https://pengguoyong2-sketch.github.io/muse-wechat/gallery.html)　·　**[下载 WorkBuddy 安装包](https://github.com/pengguoyong2-sketch/muse-wechat/releases/download/v1.0.0/muse-wechat-skill-1.0.0.zip)**
+**[在线体验排版工作台](https://pengguoyong2-sketch.github.io/muse-wechat/)**　·　[在线预览 32 种动效](https://pengguoyong2-sketch.github.io/muse-wechat/gallery.html)　·　**[下载 WorkBuddy 安装包](https://github.com/pengguoyong2-sketch/muse-wechat/releases/download/v1.1.0/muse-wechat-skill-1.1.0.zip)**
 
 写到「打包」，纸箱在字后合上。写到「踩过坑」，字脚跟着一滑。把一篇 Markdown 或纯文本放进 Muse，挑出值得动的几个词，其他地方留给阅读。
 
@@ -8,14 +8,14 @@
 
 点击「写原稿」换成自己的文章，再点「看效果」预览排版。等动图生成后，点击「复制到公众号 · GIF」，粘贴到公众号草稿里，发布前请用手机微信预览。
 
-**安装或离线使用**　将 ZIP 交给 WorkBuddy，告诉它「请安装 Muse WeChat，用蓝图实验室主题排版我的文章」。也可以下载[离线工作台](https://github.com/pengguoyong2-sketch/muse-wechat/releases/download/v1.0.0/Muse-Blueprint-1.0.0.html)或[离线动效画廊](https://github.com/pengguoyong2-sketch/muse-wechat/releases/download/v1.0.0/Muse-Motions-1.0.0.html)，用 Chrome 打开。
+**安装或离线使用**　将 ZIP 交给 WorkBuddy，告诉它「请安装 Muse WeChat，用蓝图实验室主题排版我的文章」。也可以下载[离线工作台](https://github.com/pengguoyong2-sketch/muse-wechat/releases/download/v1.1.0/Muse-Blueprint-1.1.0.html)或[离线动效画廊](https://github.com/pengguoyong2-sketch/muse-wechat/releases/download/v1.1.0/Muse-Motions-1.1.0.html)，用 Chrome 打开。
 
-**1.0.0**　[蓝图实验室示例](examples/blueprint.md) · [生成方法](docs/svg-motion-cookbook.md) · [许可与变更](NOTICE.md)
+**1.1.0**　[蓝图实验室示例](examples/blueprint.md) · [生成方法](docs/svg-motion-cookbook.md) · [许可与变更](NOTICE.md)
 
 使用 Python 3.9+ 在项目目录生成新版工作台。
 
 ~~~bash
-python3 engine/studio.py examples/blueprint.md --profile examples/blueprint-profile.json --plan examples/blueprint-plan.json -o lab.html
+python3 engine/studio.py examples/blueprint.md --profile examples/blueprint-profile.json --plan examples/blueprint-mixed.json -o lab.html
 ~~~
 
 ## 先试一篇自己的文章
@@ -24,7 +24,7 @@ python3 engine/studio.py examples/blueprint.md --profile examples/blueprint-prof
 
 「AI 深度排版」是可选项。可以复制任务交给 WorkBuddy，再粘贴返回的 JSON。也可填写支持浏览器跨域访问的 Chat Completions 兼容接口，点击发送后会把稿件文字和排版任务传给该服务。页面不保存密钥。模型只能建议组件、原文选词和受限几何图形。检查后点击应用，可以撤销。敏感稿件请使用本地排版。
 
-直接粘贴纯文字，或点「导入」选择 DOCX、Markdown、TXT。DOCX 在浏览器中读取正文和常用内嵌图片，不保留复杂表格、分页或页眉页脚。图片随工作台会话保留，导出原稿 MD 不会打包图片。公开发行的 v1.0.0 安装包和旧离线页不含这次在线更新。
+直接粘贴纯文字，或点「导入」选择 DOCX、Markdown、TXT。DOCX 在浏览器中读取正文和常用内嵌图片，不保留复杂表格、分页或页眉页脚。图片随工作台会话保留，导出原稿 MD 不会打包图片。更新安装包后请重新生成工作台，旧 HTML 不会自动升级。
 
 - 在右栏打开「查看组件示例」，无需替换当前稿件。点预览段落可指定刊头、章节、重点、引用、批注、结语或图文画框。
 - 横滑卡组、清单可设置连续行数。清单在网页中可勾选，复制时保留当前状态。资料框超过 440 像素可滚动。滑动效果请在微信手机预览中确认。
@@ -35,7 +35,7 @@ python3 engine/studio.py examples/blueprint.md --profile examples/blueprint-prof
 
 示例里的种子会发芽，外婆的录音会振动。换成自己的文章，Muse 会根据内容挑选合适的动作。点预览中的一段，输入原文里连续的 2 到 7 个汉字，就能换动作、停用或还原。
 
-**每个正文段落最多一处装饰**，包括局部加粗。链接、代码与配图优先保留。六套主题共享 32 种文字动效，其中 6 种有立体投影。另有 12 种行内变身，原词短暂变成图形再复原。用工作台试试「我打开备忘录。」在段落菜单里选择「变身 · 翻书」也能预览。复杂的定制插画和专稿图表仍需由智能体按稿件设计。
+**每个正文段落最多一处装饰**，包括局部加粗。链接、代码与配图优先保留。六套主题共享 32 种文字动效，其中 6 种有立体投影。另有 12 种行内变身，原词短暂变成图形再复原。词义合适时，自动排版以 40%～50% 的动效为行内变身，优先保留专属插图和手动选择。用工作台试试「我打开备忘录。」在段落菜单里选择「变身 · 翻书」也能预览。复杂的定制插画和专稿图表仍需由智能体按稿件设计。
 
 ## 让动效跟着内容走
 
@@ -58,7 +58,7 @@ python3 engine/studio.py examples/demo-article.md -o demo.html
 
 将本版 ZIP 和这段指令一起交给 WorkBuddy。
 
-> 请从附件 muse-wechat-skill-1.0.0.zip 安装或更新 Muse WeChat。读取 SKILL.md，用包内 engine/studio.py 生成默认复制 GIF 的示例工作台。
+> 请从附件 muse-wechat-skill-1.1.0.zip 安装或更新 Muse WeChat。读取 SKILL.md，用包内 engine/studio.py 生成默认复制 GIF 的示例工作台。
 
 ## 第二次用，少调几遍
 
@@ -80,7 +80,7 @@ python3 engine/studio.py examples/demo-article.md -o demo.html
 
 代码采用 [AGPL-3.0-or-later](LICENSE)，允许依许可条款商用。定制、部署及技术支持可联系维护者。
 
-## 1.0.0 · 默认 GIF 复制
+## 1.1.0 · 默认 GIF 复制
 
 在 WorkBuddy 安装或更新后，必须用本包的 engine/studio.py 或 engine/preview_studio.py 重新生成页面。旧 HTML 不会自动更新。交付生成的工作台，保留内嵌脚本，不要另写复制按钮或用原始 SVG 片段替代工作台。
 

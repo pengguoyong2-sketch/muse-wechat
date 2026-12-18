@@ -1,4 +1,4 @@
-# Muse WeChat 1.0.0 · 来源、许可与变更
+# Muse WeChat 1.1.0 · 来源、许可与变更
 
 维护者为阿胖（pengguoyong2-sketch）。本次更新于 2026-12-18 完成，使用了 AI 编程工具。
 
@@ -7,6 +7,10 @@
 开发早期曾安装、阅读并在本地扩展甲木（Jiamu）与摸鱼小李（Moyu Xiaoli）联名的 [gzh-design-skill](https://github.com/isjiamu/gzh-design-skill)。该项目的主题组织、微信文章结构校验及复制预览流程给了我们启发。感谢两位作者。其项目署名为 Copyright (C) 2026 甲木 (Jiamu) × 摸鱼小李 (Moyu Xiaoli)，[许可文件](https://github.com/isjiamu/gzh-design-skill/blob/750a50dffdc4abb5e853b98136dad13a57e64ce3/LICENSE)采用 AGPL-3.0-or-later。
 
 早期设计还研究了摸鱼小李公开文章的排版和动效实现，包括《用 WorkBuddy + Hy4 flash 做 3D 互动课件》。文章与开源项目分别对待，本项目不对他人文章、插图或动画素材授予使用权。Muse WeChat 独立维护，与上述作者无官方合作或背书关系。
+
+## 1.1.0 · 专稿排版与文字变身
+
+更新工作台的动效选取、图文组件、Word 导入和可选 AI 排版。同步更新生成脚本、示例、使用说明和测试。
 
 ## 首个公开版本 1.0.0
 

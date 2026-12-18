@@ -30,7 +30,7 @@ def build_preview_document(fragment_html: str, title: str = "Muse WeChat · 动�
     badge_text = f"◇ {report.svg_count} 处矢量图形 · {report.animated_svg_count} 处微动效"
 
     return f"""<!DOCTYPE html>
-<!-- Muse WeChat 1.0.0 | Copyright 2026 Apang | AGPL-3.0-or-later | No warranty | Source, license and notices in muse-wechat-skill-1.0.0.zip -->
+<!-- Muse WeChat 1.1.0 | Copyright 2026 Apang | AGPL-3.0-or-later | No warranty | Source, license and notices in muse-wechat-skill-1.1.0.zip -->
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">

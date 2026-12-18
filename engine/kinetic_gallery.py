@@ -10,7 +10,7 @@ if __package__:
 else:
     from kinetic_type import kinetic, EFFECTS, DEPTH
 
-PAGE = """<!doctype html><!-- Muse WeChat 1.0.0 | Copyright 2026 Apang | AGPL-3.0-or-later | No warranty | Source, license and notices in muse-wechat-skill-1.0.0.zip -->
+PAGE = """<!doctype html><!-- Muse WeChat 1.1.0 | Copyright 2026 Apang | AGPL-3.0-or-later | No warranty | Source, license and notices in muse-wechat-skill-1.1.0.zip -->
 <html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>阿胖 AI 手记 · 文字动效</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f2ed;font:14px -apple-system,"PingFang SC",sans-serif;color:#302820}

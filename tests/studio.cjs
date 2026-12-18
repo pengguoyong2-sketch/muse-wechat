@@ -164,7 +164,7 @@ assert.equal(feature.rows[0].block,"cover");
 assert.equal(feature.rows[1].block,"plain");
 assert.equal(feature.rows[2].scene.type,"drawing");
 assert.equal(feature.rows[3].block,"quote");
-assert.equal(feature.rows[4].effect.kind,"voice");
+assert.equal(feature.rows[4].effect.kind,"m_audio");
 assert(feature.rows[5].code);
 assert(!article({staticExport:true}).html.includes("<svg"));
 assert.equal(feature.plain.join(""),doc.text.replaceAll("\\n",""));
@@ -174,6 +174,18 @@ assert(!diagramFor("不要画地铁线路图。"));
 doc=fresh("参考资料\\n请帮我记录问题。\\n这是一个新的方向。\\n\\n> 这是引用。");
 assert.equal(article().rows[1].effect,null);
 assert.equal(article().rows[3].block,"quote");
+for(const layout of ["editorial","auto","simple"]){
+ config={...defaults,layout};
+ doc=fresh(["录音","拼接","命令","打包","发芽","解锁","推送","脚本","取舍","剪视频","压缩","配乐"].map(w=>w+"。"+"甲".repeat(180)).join("\\n"));
+ const autoResult=article();
+ const morphs=autoResult.rows.filter(r=>r.effect?.kind.startsWith("m_"));
+ assert(morphs.length>=Math.round(autoResult.words.length*.4));
+ assert.equal(new Set(morphs.map(r=>r.effect.kind)).size,morphs.length);
+ doc=fresh("录音。",[{line:1,word:"录音",kind:"voice"}]);
+ assert.equal(article().rows[0].effect.kind,"voice");
+ doc=fresh("不要录音。\\n禁止推送。\\n只想安静地待着。");
+ assert.equal(article().words.length,0);
+}
 JSON.stringify(fragments)
 `, env);
 process.stdout.write(output);

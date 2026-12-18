@@ -92,9 +92,10 @@ const related = {
   link:"关联 连接 链接 串联 接入 绑定 组合",
   film:"短视频 镜头 剪辑 字幕 画面 渲染",
   speed:"效率 更快 提效 快速 一瞬间",
-  m_loop:"重复 循环 每次 每天",m_book:"白皮书 读书 教程 文档 书本 翻开",
-  m_chat:"对话 提问 回复 问题 聊天 消息",m_code:"编程 写程序",
-  m_save:"保存 下载 存档",m_stack:"资料 文件夹 素材 清单 列表 目录"
+  m_loop:"重复 循环 每次 每天 反复练习 重复操作 反复修改",m_book:"白皮书 读书 教程 文档 书本 翻开",
+  m_chat:"对话 提问 回复 问题 聊天 消息",m_code:"编程 写程序 命令行 命令 代码片段",
+  m_save:"保存 下载 存档",m_stack:"资料 文件夹 素材 清单 列表 目录 文件 书稿 资料包 便签",
+  m_audio:"口播 录音 配乐",m_bloom:"发芽 萌芽",m_send:"转交 转发 发出"
 };
 const extra = Object.entries(related).flatMap(([kind,s]) =>
   s.split(" ").map(word=>({kind,word,extra:true})));
@@ -268,6 +269,7 @@ function article({ load = false, staticExport = false } = {}) {
   const structure=editorial?editorialStructure(lines,design):null;
   const distributed = !staticExport && !Object.keys(doc.choices).length
     ? (editorial?editorialMotion(lines,design,structure,length,blocked):distribute(lines,length,blocked)) : null;
+  if(distributed)favorMorphs(distributed,lines,design,blocked);
   const morphLimit = Math.min(10,Math.ceil(length/550));
   let morphCount=0, lastMorph=-10;
   const budget = Math.min(6, 2 + Math.floor(length/500));
@@ -684,4 +686,49 @@ function editorialMotion(lines,design,structure,length,blocked){
     picked.set(n,a);occupied.add(a.word);used.add(a.kind);
   }
   return picked;
+}
+
+
+// Keep the number of decorations fixed. Prefer swapping a word's animation
+// in place, then use other eligible paragraphs if the illustration fits better.
+function favorMorphs(selected,lines,design,blocked){
+  const morph=a=>a.kind.startsWith("m_");
+  const target=Math.round(selected.size*.45);
+  let count=[...selected.values()].filter(morph).length;
+  if(count>=target)return selected;
+  const candidates=[],positions=new Map();
+  let fence=false,pos=0;
+  for(const [idx,text] of lines.entries()){
+    const line=idx+1;
+    if(/^\s*```/.test(text)){fence=!fence;continue;}
+    if(fence||!text.trim())continue;
+    positions.set(line,++pos);
+    if(["cover","chapter","quote","flow","chart","check","slide","picture"].includes(design.get(line))||
+      /^(?:#{1,6}|>|[-+*]|\d+[.)])\s+|\x60|\*\*|\]\(|:\/\/|<[^>]+>|^\s*(?:请|你是|提示词|刚才这|就选|警告|禁止|金额|付款|注意事项)|[；;]\s*\d+[.、]/.test(text)||
+      /^(?:npx|npm|pip|python3?|git|brew|docker|\/[a-z-]+)\s/i.test(text)||sceneFor(text))continue;
+    const current=selected.get(line);
+    if(current&&(morph(current)||current.kind==="drawing"))continue;
+    for(const a of matchesFor(text,true,true)){
+      if(!validWord(a.word,a.kind)||blocked.some(w=>a.word.includes(w))||/^(问题|每次|每天|问了)$/.test(a.word))continue;
+      if(text.includes("文件夹")&&a.word==="文件")continue;
+      const score=(current?.word===a.word?100:current?18:0)+(a.extra?0:10)+a.word.length;
+      candidates.push({line,a,score});
+    }
+  }
+  for(const {line,a} of candidates.sort((x,y)=>y.score-x.score)){
+    if(count>=target)break;
+    const entries=[...selected];
+    if(entries.some(([n,b])=>b.kind===a.kind||(n!==line&&b.word===a.word)||
+      (morph(b)&&Math.abs(positions.get(n)-positions.get(line))<=1)))continue;
+    if(!selected.has(line)){
+      const options=entries.filter(([n,b])=>!morph(b)&&b.kind!=="drawing"&&positions.has(n));
+      options.sort(([n,b],[m,c])=>Number(!b.extra)-Number(!c.extra)||
+        Math.abs(positions.get(n)-positions.get(line))-Math.abs(positions.get(m)-positions.get(line)));
+      if(!options.length)break;
+      selected.delete(options[0][0]);
+    }
+    selected.set(line,a);
+    count++;
+  }
+  return selected;
 }

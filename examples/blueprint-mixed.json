@@ -1,0 +1,9 @@
+[
+  {"line":7,"word":"便签","kind":"m_stack"},
+  {"line":13,"word":"分流","kind":"prism"},
+  {"line":15,"word":"分支","kind":"branch"},
+  {"line":19,"word":"倒数","kind":"m_time"},
+  {"line":21,"word":"定位","kind":"locate"},
+  {"line":25,"word":"转交","kind":"m_send"},
+  {"line":27,"word":"归档","kind":"fold"}
+]
