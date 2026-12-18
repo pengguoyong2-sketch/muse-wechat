@@ -4,7 +4,7 @@ const defaults = {
   theme: themes[0].theme_id,
   size: 16,
   leading: 1.9,
-  density: "normal",
+  density: "normal", layout:"auto",
   accent: "",
   author: "",
   block: ""
@@ -26,6 +26,7 @@ function style(input = {}) {
 function prefs(o) {
   return {
     ...style(o),
+    layout:o.layout==="simple"?"simple":"auto",
     density: ["low","high"].includes(o.density) ? o.density : "normal",
     author: String(o.author || "").slice(0, 32),
     block: String(o.block || "")
@@ -35,7 +36,7 @@ function prefs(o) {
 function fresh(text, selection = null) {
   return {
     text,
-    edits: {},
+    edits: {}, blocks:{}, checked:{},
     planned: selection !== null,
     choices: Object.fromEntries((selection || []).map(e => [e.line, e]))
   };
@@ -276,6 +277,7 @@ function article({ load = false, staticExport = false } = {}) {
     "ft-salmon-briefing": serif
   })[t.theme_id] || font;
   const blueprint = t.theme_id === "blueprint-lab";
+  const design=typeset(lines), tally={};
   let usedPlate=false;
   const titleCss = {
     "warm-cotta-craft": "border-top:3px solid " + c + ";border-bottom:1px solid " + t.border + ";padding:14px 0;",
@@ -306,7 +308,7 @@ function article({ load = false, staticExport = false } = {}) {
     const entry = {
       line,
       text,
-      editable,
+      editable, code:fence, block:design.get(line)||"plain",
       effect: null
     };
     r.rows.push(entry);
@@ -325,7 +327,7 @@ function article({ load = false, staticExport = false } = {}) {
     } else if (marker === "#") {
       tag = "section";
       css = "margin:0 0 22px;color:" + ink + ";font-size:24px;line-height:1.45;font-weight:700;font-family:" + heading + ";" + titleCss;
-      if (blueprint) {
+      if (blueprint && entry.block==="plain" && !doc.blocks?.[line]) {
         content = (!staticExport && !usedPlate ? blueprintPlate : "") + '<section style="padding:16px 20px 20px">'+content+'</section>';
         usedPlate=true;
       }
@@ -340,7 +342,7 @@ function article({ load = false, staticExport = false } = {}) {
     } else if (marker === ">") {
       css = "background-color:" + surface + ";padding:13px 16px;color:" + g + ";margin:18px 0 24px;border-left:3px solid " + c + ";border-radius:4px;font-size:" + Math.max(14, config.size - 1) + "px;line-height:" + config.leading + ";font-family:" + heading + ";overflow-wrap:anywhere;";
       if (blueprint) css="margin:20px 0;padding:14px 16px;color:"+ink+";background-color:"+surface+";border-left:4px solid "+c+";line-height:1.8";
-    } else if (editable && !staticExport) {
+    } else if (editable && !staticExport && (entry.block!=="flow" || doc.edits[line]?.word || doc.choices[line]?.word)) {
       // Reserve the automatic slots independently of local edits. Turning one
       // off never enables a previously suppressed occurrence further down.
       let chosen = doc.choices[line];
@@ -420,7 +422,16 @@ function article({ load = false, staticExport = false } = {}) {
         }
       }
     }
-    html += '<' + tag + ' style="' + css + '">' + content + '</' + tag + '>';
+    const k=entry.block;
+    if(k!=="plain"){
+      tally[k]=(tally[k]||0)+1;
+      if(k==="slide"&&design.get(line-1)!=="slide")html+='<section data-muse-strip="" style="white-space:nowrap;overflow-x:auto;max-width:100%;margin:18px 0;padding-bottom:8px">';
+      html+=magazine(entry,content,plain,t,tally[k],staticExport);
+      if(k==="slide"&&design.get(line+1)!=="slide")html+='</section>';
+    }else{
+      if(doc.blocks?.[line]==="plain"){tag="p";css=pTypo+"margin:0 0 19px;";}
+      html += '<' + tag + ' style="' + css + '">' + content + '</' + tag + '>';
+    }
     r.plain.push(plain);
   });
   if (fence) r.issues.push("代码围栏未闭合，请检查末行");
@@ -429,4 +440,122 @@ function article({ load = false, staticExport = false } = {}) {
   if (minutes.length > 1) r.issues.push("文中出现多个时长，请核对语境：" + minutes.join("、"));
   r.html = '<section style="background-color:' + t.canvas + ';padding:27px 22px;font-family:' + font + ';font-size:' + config.size + 'px;line-height:' + config.leading + ';letter-spacing:.035em;color:' + body + ';overflow-wrap:anywhere;box-sizing:border-box">' + html + '</section>';
   return r;
+}
+
+// Each source row keeps one root, including inside a horizontally scrolling strip.
+const blocks = {auto:"自动识别",plain:"普通正文",cover:"主题刊头",chapter:"章节标题",focus:"重点卡片",quote:"金句引用",note:"提示 / 批注",picture:"图文画框",slide:"横滑卡组",check:"自查清单",chart:"主题数据图",flow:"流程路线图",scroll:"440px 资料框",end:"结语卡"};
+function numbersIn(text){
+  return Array.from(text.matchAll(/(?<![\d.\-负])((?:100|[1-9]?\d)(?:\.\d+)?)\s*[%％]/g),m=>Number(m[1])).filter(x=>x<=100).slice(0,8);
+}
+function typeset(lines){
+  const rows=[], result=new Map();
+  let code=false;
+  for(const [i,s] of lines.entries()){
+    if(/^\s*```/.test(s)){code=!code;continue;}
+    if(code||!s.trim()||/^---\s*$/.test(s))continue;
+    rows.push({n:i+1,s:s.trim()});
+  }
+  const auto=config.layout!=="simple", variant=doc.layoutSeed||0;
+  let lastCard=-6,lastHeading=-8;
+  rows.forEach(({n,s},i)=>{
+    let kind="plain";
+    const short=s.length<=38, picture=/^!\[[^\]]*\]\(/.test(s);
+    if(auto){
+      if(/^#\s/.test(s)||(!i&&rows.length>=4&&s.length<=86&&!/^(?:[>*\-`]|\d+[.)、]|!\[|请帮我|你是)|[。；]$/.test(s)))kind="cover";
+      else if(picture)kind=(/^!\[/.test(rows[i+1]?.s||"")&&rows[i+1].n===n+1||/^!\[/.test(rows[i-1]?.s||"")&&rows[i-1].n===n-1)?"slide":"picture";
+      else if(/^#{2,6}\s/.test(s)||short&&/^(?:第[一二三四五六七八九十百\d]+[章节部分步篇]|[一二三四五六七八九十]+[、.．]|\d{2}\s+|小结|总结(?![：:，])|写在最后|最后的话|安装方法|如何使用|附录)/.test(s))kind="chapter";
+      else if(/^>\s/.test(s))kind="quote";
+      else if(/^(?:[-+*]\s+|[☑☐□✓✔]|\[[ xX]\]|\d+[.)、]\s*|待办[:：])/.test(s))kind="check";
+      else if(/^(?:提示词|指令|资料|参考资料|长文摘录)[:：]/.test(s)&&s.length>160)kind="scroll";
+      else if(/^(注意|提醒|提示|建议|小贴士|划重点|不要忘记|风险|记住|提示词|说明)[:：，]/.test(s))kind="note";
+      else if(numbersIn(s).length&&s.length<180&&!/[-负]\s*\d/.test(s))kind="chart";
+      else if(/(?:→|⇒|->|—>)/.test(s)&&s.length<180)kind="flow";
+      else if(/^(?:结语|总结|最后|总之|一句话总结|写在最后)[：:，]/.test(s))kind="end";
+      else if(i-lastHeading>6&&short&&/[?？]$/.test(s)&&s.length>=7&&i>2)kind="chapter";
+      else if(i-lastCard>=4&&/^(?:核心|关键|重点|结论|答案|好处|最重要|这意味着|说白了|换句话说|简单来说|我的建议|本质上)/.test(s))kind="focus";
+      else if(i>1&&rows.length>=8&&i-lastCard>=6&&i-lastHeading>=3&&s.length>=10&&s.length<=92&&!/^[`#]|https?:/.test(s)
+        &&(i-lastCard>=10||/[！!：:]$/.test(s)||((i+variant*3)%7===4)))kind=["focus","quote","note"][(variant+Math.floor(i/7))%3];
+    }
+    const custom=doc.blocks?.[n];
+    if(custom&&Object.hasOwn(blocks,custom))kind=custom;
+    if(kind==="chapter"||kind==="cover")lastHeading=i;
+    if(kind!=="plain")lastCard=i;
+    result.set(n,kind);
+  });
+  return result;
+}
+
+function magazine(entry,content,plain,t,seq,staticExport){
+  const {primary:c,secondary:g,ink,body,surface,border,highlight_tint:tint}=t;
+  const id=themes.findIndex(x=>x.theme_id===t.theme_id), k=entry.block;
+  const rad=[10,2,0,3,16,6][id], rule='1px solid '+border;
+  const base='box-sizing:border-box;max-width:100%;overflow-wrap:anywhere;line-height:1.85;color:'+body+';font-size:'+config.size+'px;';
+  const box=(inner,style)=>'<section style="'+style+'">'+inner+'</section>';
+  const stripe=(color,w,h,extra='')=>box('', 'background-color:'+color+';width:'+w+';height:'+h+'px;line-height:0;'+extra);
+  let style='margin:20px 0;padding:16px;border:'+rule+';background-color:'+surface+';border-radius:'+rad+'px;';
+  const dots=Array.from({length:5},(_,i)=>'<span style="display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;background-color:'+(i<3?c:g)+'"></span>').join('');
+  const ornament=[
+    stripe(c,'32px',4,'margin-bottom:14px;')+stripe(g,'100%',1,'margin-bottom:14px;'),
+    stripe('#F68549','25%',4,'margin-bottom:14px;'),
+    box('', 'border-top:4px double '+c+';border-bottom:1px solid '+c+';height:5px;margin-bottom:14px;'),
+    box('', 'margin:0 auto 16px;width:25px;height:25px;border:3px double '+g+';border-radius:50%;background-color:'+tint+';'),
+    stripe('#CBE4D6','32%',12,'margin:-21px auto 12px;')+box(dots,'text-align:right;line-height:1;margin-bottom:10px;'),
+    box(dots,'line-height:1;margin-bottom:22px;border-bottom:'+rule+';padding-bottom:10px;')
+  ][id];
+  if(k==="cover"){
+    style+='font-weight:800;line-height:1.55;font-size:24px;color:'+ink+';margin:0 0 26px;'+[
+      'padding:21px 18px;font-family:'+serif+';border-top:4px solid '+c+';',
+      'border:0;color:white;background-color:#0D3772;padding:0;border-bottom:4px solid #F68549;',
+      'padding:16px 14px 20px;font-family:'+serif+';border:0;border-bottom:2px solid '+c+';',
+      'text-align:center;font-family:'+serif+';letter-spacing:.09em;padding:22px 14px;border:3px double '+c+';',
+      'padding:18px;border:1px solid #EFE8D5;background-color:#FFFDF6;',
+      'border:0;background-color:white;padding:0 0 20px;border-bottom:2px solid '+ink+';'
+    ][id];
+    content=id===1?(!staticExport&&seq===1?blueprintPlate:"")+box(ornament+content,'padding:18px;'):ornament+content;
+  }else if(k==="chapter"){
+    style='margin:32px 0 16px;line-height:1.5;font-weight:750;font-size:20px;color:'+ink+';'+[
+      'font-family:'+serif+';border-left:5px solid '+c+';padding-left:12px;',
+      'padding:10px 0;border-top:2px solid '+c+';border-bottom:1px dashed '+g+';',
+      'padding:9px 0;border-top:3px double '+c+';border-bottom:1px solid '+c+';font-family:'+serif+';',
+      'text-align:center;color:'+c+';padding:9px 0;font-family:'+serif+';letter-spacing:.1em;border-block:1px solid '+border+';',
+      'padding:8px 16px;display:table;color:'+c+';background-color:'+tint+';border-radius:28px;',
+      'padding-top:12px;border-top:'+rule+';'
+    ][id];
+    if(id===5||id===3) content=stripe(g,id===5?'24px':'12px',4,id===3?'margin:0 auto 8px;':'margin-bottom:8px;')+content;
+  }else if(k==="focus"||k==="end"){
+    style+='font-weight:650;color:'+ink+';border-top:3px solid '+c+';'+(k==="end"?'text-align:center;margin-top:32px;':'');
+    content=box(dots,'line-height:1;margin-bottom:10px;')+content;
+  }else if(k==="quote"){
+    style='margin:22px 0;padding:10px 15px;color:'+ink+';border-left:3px solid '+g+';background-color:'+surface+';font-family:'+serif+';font-size:'+(config.size+1)+'px;';
+  }else if(k==="note"||k==="scroll"){
+    style+='border-left:4px solid '+g+';'+(k==="scroll"?'max-height:440px;overflow-y:auto;':'');
+  }else if(k==="picture"||k==="slide"){
+    style+='padding:8px 9px 14px;'+(id===4?'background-color:white;border-bottom:10px solid #F6EBD9;':'');
+    if(k==="slide") style+='display:inline-block;vertical-align:top;width:84%;white-space:normal;margin:0 12px 0 0;';
+    if(id===4)content=stripe('#CBE4D6','32%',9,'margin:0 auto 8px;')+content;
+  }else if(k==="check"){
+    style+='margin:5px 0;padding:12px;display:flex;align-items:flex-start;';
+    const done=doc.checked?.[entry.line]??/^(?:[-*+]\s*)?(?:\[[xX]\]|[☑✓✔])/.test(entry.text);
+    content=box(done?box('', 'width:5px;height:10px;border:solid white;border-width:0 2px 2px 0;transform:rotate(45deg);margin:1px auto;'):'',
+      'box-sizing:border-box;flex:0 0 20px;width:20px;height:20px;margin:5px 10px 0 0;border:2px solid '+c+';border-radius:50%;background-color:'+(done?c:'white')+';')+box(content,'min-width:0;flex:1;');
+  }else if(k==="chart"||k==="flow"){
+    const perc=numbersIn(plain);
+    const stages=plain.split(/\s*(?:→|⇒|->|—>)\s*/).filter(Boolean);
+    if(k==="chart"&&perc.length){
+      const bars=perc.map(v=>box(stripe(c,v+'%',9,'border-radius:'+rad+'px;'),'overflow:hidden;margin:7px 0 0;background-color:'+border+';border-radius:'+rad+'px;')).join('');
+      const needles=perc.map(v=>box(stripe(g,'5px',13,'margin-left:'+Math.min(98,v)+'%;'),'margin:6px 0 0;background-color:'+tint+';border-bottom:1px solid '+c+';')).join('');
+      const columns=perc.map(v=>'<span style="display:inline-block;vertical-align:bottom;width:'+80/perc.length+'%;margin:0 '+9/perc.length+'%;background-color:'+c+';height:'+v*.75+'px;border-radius:'+rad+'px '+rad+'px 0 0"></span>').join('');
+      // All plots use a fixed 0–100 scale and the same order as the source.
+      const stems=perc.map(v=>box(stripe(g,v+'%',4,'border-radius:4px;'),'margin:12px 0;background-color:'+border+';border-radius:4px;')).join('');
+      const ribbons=perc.map(v=>box(stripe(c,v+'%',14,'border-radius:2px;'),'margin:7px 0;border-radius:4px;padding:3px;border:1px dashed '+g+';')).join('');
+      const gauges=perc.map(v=>box(stripe(c,v+'%',5),'margin:10px 0;background-color:'+border+';border-left:2px solid '+ink+';border-right:2px solid '+ink+';')).join('');
+      const plot=[bars,needles,box(columns,'border-bottom:1px solid '+c+';line-height:75px;'),stems,ribbons,gauges][id];
+      content+=box(plot,'margin-top:14px;');
+    }else if(stages.length>1&&stages.join('')&&content===leaf(plain)){
+      content=plain.split(/(→|⇒|->|—>)/).map((s,i)=>i%2?box(leaf(s),'color:'+g+';text-align:center;'):box(leaf(s),'background-color:'+tint+';border-left:3px solid '+c+';padding:6px 12px;')).join('');
+    }else{
+      content=stripe(c,'32px',3,'margin-bottom:10px;')+content;
+    }
+  }
+  return box(content,base+style);
 }

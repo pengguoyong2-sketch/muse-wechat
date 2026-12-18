@@ -141,6 +141,22 @@ assert(!article().words.includes("口播"));
 doc.edits[1]={word:"工作流",kind:"snap"};
 doc.variant=2;
 assert.equal(article().rows[0].effect.kind,"snap");
+for(const t of themes){
+ config={...defaults,theme:t.theme_id};
+ doc=fresh(["我的读书手记","第一章 起步","选题 → 整理 → 发表","完成 35%，目标 80%","- 核对数据","总结：保持记录。","横滑内容甲","横滑内容乙"].join("\\n"));
+ doc.blocks[7]=doc.blocks[8]="slide";
+ doc.checked[5]=true;
+ const live=article();
+ assert.equal(live.rows.map(x=>x.block).join(),"cover,chapter,flow,chart,check,end,slide,slide");
+ assert.equal(live.html.split("data-muse-strip").length,2);
+ assert.equal(live.plain.join(""),doc.text.replaceAll("\\n",""));
+ assert(!article({staticExport:true}).html.includes("<svg"));
+ assert(!live.html.includes("undefined"));
+ fragments.push(live.html);
+ config.layout="simple";
+ assert.equal(article().rows[0].block,"plain");
+ assert.equal(article().rows[6].block,"slide");
+}
 JSON.stringify(fragments)
 `, env);
 process.stdout.write(output);

@@ -98,7 +98,7 @@ function record(typing = false) {
 
 function restore(serialized) {
   const state = JSON.parse(serialized);
-  doc = state.doc;
+  doc = {blocks:{},checked:{},...state.doc};
   config = prefs(state.config);
   showImages = false;
   lastEdit = 0;
@@ -142,9 +142,9 @@ $("source").oninput = e => {
     j = 0;
   while (i < Math.min(a.length, b.length) && a[i] === b[i]) i++;
   while (j < Math.min(a.length, b.length) - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
-  for (const key of ["edits", "choices"]) {
+  for (const key of ["edits", "choices", "blocks", "checked"]) {
     const next = {};
-    for (const [s, v] of Object.entries(doc[key])) {
+    for (const [s, v] of Object.entries(doc[key]||{})) {
       const n = Number(s);
       if (n <= i) next[n] = v;
       else if (n > a.length - j) next[n + b.length - a.length] = v;
@@ -173,7 +173,7 @@ themes.forEach((t, i) => {
   b.onclick = () => change("theme", t.theme_id);
   $("themes").append(b);
 });
-for (const key of ["author", "block", "density", "size", "leading", "accent"]) {
+for (const key of ["author", "block", "layout", "density", "size", "leading", "accent"]) {
   $(key).oninput = e => {
     record(true);
     config[key] = ["size", "leading"].includes(key) ? Number(e.target.value) : e.target.value;
@@ -215,6 +215,7 @@ function download(name, text, type = "text/plain") {
 function pick(accept, callback) {
   const input = $("file");
   input.value = "";
+  input.multiple=false;
   input.accept = accept;
   input.onchange = async () => {
     if (!input.files.length) return;
@@ -226,7 +227,8 @@ function pick(accept, callback) {
   };
   input.click();
 }
-$("import").onclick = () => pick(".md,.markdown,.txt", setSource);
+$("import").onclick = () => importFiles(false);
+$("photo").onclick = () => importFiles(true);
 $("importProfile").onclick = () => pick(".json", text => {
   const obj = JSON.parse(text);
   if (!themes.some(t => t.theme_id === resolveTheme(obj.theme))) throw Error();
@@ -240,10 +242,10 @@ $("exportProfile").onclick = () => download("muse-profile.json", JSON.stringify(
 function render() {
   const s = $("source");
   if (s.value !== doc.text) s.value = doc.text;
-  $("count").textContent = doc.text.replace(/\s/g, "").length + " 字";
+
   $("undo").disabled = !before.length;
   $("redo").disabled = !after.length;
-  for (const k of ["size", "leading", "author", "block", "density", "accent"]) {
+  for (const k of ["size", "leading", "author", "block", "layout", "density", "accent"]) {
     const value = k === "accent" ? config.accent || theme().primary : config[k];
     if (String(value) !== $(k).value) $(k).value = value;
   }
@@ -256,7 +258,10 @@ function render() {
   [...$("themes").children].forEach((b, i) => b.setAttribute("aria-pressed", themes[i].theme_id === config.theme));
   const r = report = article({ load: showImages });
   $("paper").innerHTML = r.html;
-  const nodes = [...$("paper").firstElementChild.children].filter(el => el.textContent || el.querySelector("img") || el.style.minHeight);
+  $("count").textContent = r.plain.join("").replace(/\s/g,"").length+" 字"+(r.local.length?" · "+r.local.length+" 图":"");
+  const total=r.rows.filter(x=>x.block!=="plain").length;
+  $("blockSummary").textContent=total ? total+" 处组件 · 点预览即可替换" : "点预览段落可指定组件";
+  const nodes = [...$("paper").firstElementChild.children].flatMap(el=>el.hasAttribute("data-muse-strip")?[...el.children]:[el]).filter(el => el.textContent || el.querySelector("img") || el.style.minHeight);
   if (config.author.trim()) nodes.shift();
   const targets = [...$("paper").querySelectorAll("a")].map(a => a.getAttribute("href"));
   if (JSON.stringify(targets) !== JSON.stringify(r.links)) r.issues.push("链接地址与输入不一致，请检查");
@@ -264,7 +269,21 @@ function render() {
   r.rows.forEach((row, i) => {
     const node = nodes[i];
     if (node?.textContent !== r.plain[i]) r.changed.push(row.line);
-    if (node?.tagName === "P") node.onclick = e => {
+    if(row.block==="check" && node?.firstElementChild){
+      const mark=node.firstElementChild;
+      mark.style.cursor="pointer";
+      mark.tabIndex=0;
+      mark.setAttribute("role","checkbox");
+      mark.setAttribute("aria-label","勾选本项");
+      mark.setAttribute("aria-checked",String(!!mark.firstElementChild));
+      mark.onkeydown=e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();mark.click();}};
+      mark.onclick=e=>{
+        e.stopPropagation();record();
+        doc.checked[row.line]=!mark.firstElementChild;
+        render();
+      };
+    }
+    if(node&&!row.code) node.onclick = e => {
       e.preventDefault();
       if (getSelection().isCollapsed) edit(row);
     };
@@ -289,9 +308,66 @@ function render() {
   prepareWechat($("paper"),$("copy"),!doc.text.trim());
 }
 
+$("showBlocks").onclick=()=>{
+  show("组件示例",'<p>试试横滑卡片和点击清单圆圈。关闭窗口即可回到自己的文章。</p><div id="blockSample"></div>');
+  const sample=fresh(["从初稿到发布","01 先找到文章的主线","读者看完，能独立做哪一件事？","建议：把答案写成短短一句话。","选题 → 试写 → 校对","示例进度：初稿 80%，校对 45%","左滑看下一张","第二张 · 对照原稿","第三张 · 确认配图","确认标题","核对引用来源","总结：让读者看完就能动手。"].join("\n"));
+  ["cover","chapter","focus","note","flow","chart","slide","slide","slide","check","check","end"].forEach((key,i)=>sample.blocks[i+1]=key);
+  function demo(){
+    const original=doc, author=config.author;
+    try{
+      doc=sample;
+      config.author="";
+      $("blockSample").innerHTML=article({staticExport:true}).html;
+      const nodes=$("blockSample").firstElementChild.children;
+      for(const i of [7,8]){
+        nodes[i].style.cursor="pointer";
+        nodes[i].onclick=()=>{sample.checked[i+3]=!sample.checked[i+3];demo();};
+      }
+    }finally{doc=original;config.author=author;}
+  }
+  demo();
+};
+$("relayout").onclick=()=>{
+  record();
+  config.layout="auto";
+  doc.layoutSeed=(doc.layoutSeed||0)+1;
+  render();
+  toast("已重新分配重点卡，手动设置保持不变");
+};
+
+function componentPicker(row){
+  $("content").insertAdjacentHTML("afterbegin",'<div class="componentTools"><label>组件<select id="blockKind">'+Object.entries(blocks).map(([key,label])=>'<option value="'+key+'">'+label+(key==="auto"?" · 当前"+blocks[row.block]:"")+'</option>').join("")+'</select></label><div id="blockHelp"></div><div id="groupOptions" hidden><label>连续行数<input id="groupSize" type="number" min="1" max="12" value="1"></label></div><div class="row"><button id="setBlock" class="main">应用组件</button><button id="nextBlock">更换样式</button></div></div>');
+  const menu=$("blockKind");
+  menu.value=doc.blocks[row.line]||"auto";
+  const hints={slide:"连续原稿行组成一组，可横向滑动。",check:"在预览中点圆圈可勾选，微信里按静态状态展示。",chart:"按原文中百分数的先后顺序绘制，最多 8 个。",flow:"用 → 分隔步骤，例如 采集 → 剪辑 → 发布。",scroll:"长资料超过 440 像素时可在框内滚动。"};
+  menu.onchange=()=>{$("groupOptions").hidden=!["slide","check"].includes(menu.value);$("blockHelp").textContent=hints[menu.value]||"";};
+  menu.onchange();
+  $("nextBlock").onclick=()=>{
+    const list=["focus","note","quote","chapter","end","plain"];
+    menu.value=list[(list.indexOf(menu.value==="auto"?row.block:menu.value)+1)%list.length];
+    menu.onchange();
+  };
+  $("setBlock").onclick=()=>{
+    const kind=menu.value;
+    if(kind==="chart"&&!numbersIn(row.text).length)return toast("请先在原文中填写百分数，如 32%");
+    if(kind==="flow"&&!/(→|⇒|->|—>)/.test(row.text))return toast("请在原文中使用 → 分隔步骤");
+    record();
+    if(kind==="auto")delete doc.blocks[row.line];
+    else {
+      const size=["slide","check"].includes(kind)?Math.min(12,Math.max(1,Math.floor(Number($("groupSize").value)||1))):1;
+      for(let i=0;i<size;i++){
+        const target=report.rows.find(x=>x.line===row.line+i);
+        if(!target||target.code)break;
+        doc.blocks[target.line]=kind;
+      }
+    }
+    dialog.close();render();
+  };
+}
+
 function edit(row) {
   if (!row.editable) {
-    toast("含链接、代码、引用或已有强调，已保留原样");
+    show("第 "+row.line+" 行 · 组件", "<p>"+esc(row.text)+"</p>"); componentPicker(row);
     return;
   }
   const {
@@ -301,6 +377,7 @@ function edit(row) {
   } = row;
   const opts = Object.entries(effects).map(([k, [label]]) => '<option value="' + k + '">' + label + (depth.includes(k) ? " · 立体" : "") + '</option>').join("");
   show("第 " + line + " 行 · 仅修改本段", '<p>' + esc(text) + '</p><label>原词<input maxlength="7" id="word" placeholder="原文中连续 2–7 个汉字"></label><label>动效<select id="kind">' + opts + '</select></label><div id="effectDemo"></div><div class="row"><button id="apply" class="main">应用</button><button id="disable">本段静态</button><button id="auto">还原</button></div><div class="row"><button id="never">禁用此词</button></div>');
+  componentPicker(row);
   if (row.scene) $("effectDemo").insertAdjacentHTML("beforebegin", "<p>"+(row.scene.type==="drawing"?"文章专属插图":"句号动效")+" · "+esc(row.scene.word)+"。应用字效会替换本段插图，还原可恢复。</p>");
   const chosen = doc.edits[line]?.word ? doc.edits[line] : (effect?.kind==="m_draw" ? {word:effect.word,kind:"m_stack"} : effect) || recommend(text) || recommend(text,true) || (row.scene && {word:(row.scene.word.match(/[一-鿿]{2,7}/)||[])[0]});
   $("word").value = chosen?.word || "";
@@ -398,12 +475,16 @@ $("history").onclick = function history() {
     versions.unshift({
       name: doc.text.trim().slice(0, 20) || "空白稿",
       time: new Date().toLocaleString(),
+      photos:Object.fromEntries(report.local.filter(k=>k.startsWith("muse-")).map(k=>[k,embedded[k]])),
       state: snapshot()
     });
     if (put("versions", versions)) history();
   };
   document.querySelectorAll("[data-index]").forEach(b => b.onclick = () => {
     record();
+    for(const [key,val] of Object.entries(versions[b.dataset.index].photos||{})){
+      if(/^muse-[a-f0-9-]+\.[a-z]+$/.test(key)&&/^data:image\/(jpeg|png|gif|webp);base64,[a-zA-Z0-9+/=]+$/.test(val))embedded[key]=val;
+    }
     restore(versions[b.dataset.index].state);
     dialog.close();
     toast("已恢复，可撤销");
@@ -471,3 +552,131 @@ window.addEventListener("hashchange", () => {
   toast("已套用同款样式");
 });
 if (shared) toast("已套用同款样式，可换成自己的原稿");
+
+// Read only the document, its relationships and referenced raster images.
+// No remote resources or macros are opened. Bound inflated bytes before parsing XML.
+async function readWord(file){
+  if(file.size>60*1024*1024)throw Error("请使用 60 MB 以内的 DOCX");
+  const buf=await file.arrayBuffer(), data=new DataView(buf), decoder=new TextDecoder();
+  const u16=i=>data.getUint16(i,true), u32=i=>data.getUint32(i,true);
+  let end=buf.byteLength-22;
+  while(end>=Math.max(0,buf.byteLength-65557)&&u32(end)!==0x06054b50)end--;
+  if(end<0||u32(end)!==0x06054b50||u16(end+10)>4096)throw Error("请使用未加密的 DOCX 文件");
+  const files=new Map();
+  let offset=u32(end+16),remaining=90*1024*1024;
+  for(let i=0;i<u16(end+10);i++){
+    if(u32(offset)!==0x02014b50)throw Error("Word 文件目录不完整");
+    const n=u16(offset+28), name=decoder.decode(buf.slice(offset+46,offset+46+n));
+    files.set(name,{method:u16(offset+10),size:u32(offset+24),bytes:u32(offset+20),pos:u32(offset+42)});
+    offset+=46+n+u16(offset+30)+u16(offset+32);
+  }
+  async function read(name){
+    const f=files.get(name);
+    if(!f||f.size>remaining||f.size>32*1024*1024||u32(f.pos)!==0x04034b50)throw Error("缺少文件或解压内容过大");
+    remaining-=f.size;
+    const start=f.pos+30+u16(f.pos+26)+u16(f.pos+28);
+    if(start+f.bytes>buf.byteLength)throw Error("文件内容不完整");
+    const raw=new Blob([buf.slice(start,start+f.bytes)]);
+    if(!f.method&&raw.size===f.size)return raw;
+    if(f.method!==8||!window.DecompressionStream)throw Error("请用新版 Chrome 打开 DOCX");
+    const reader=raw.stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+    const chunks=[];
+    let size=0;
+    while(true){
+      const {value,done}=await reader.read();
+      if(done)break;
+      size+=value.length;
+      if(size>f.size){await reader.cancel();throw Error("解压大小异常");}
+      chunks.push(value);
+    }
+    if(size!==f.size)throw Error("文件不完整");
+    return new Blob(chunks);
+  }
+  async function xml(name){
+    const s=await (await read(name)).text();
+    if(/<!DOCTYPE/i.test(s))throw Error("不支持此类 XML");
+    const x=new DOMParser().parseFromString(s,"application/xml");
+    if(x.querySelector("parsererror"))throw Error("Word 文档 XML 无效");
+    return x;
+  }
+  const main=await xml("word/document.xml"), rel="word/_rels/document.xml.rels";
+  const links=new Map(), assets=new Map(), lines=[];
+  if(files.has(rel))for(const item of (await xml(rel)).getElementsByTagNameNS("*","Relationship")){
+    links.set(item.getAttribute("Id"),item.getAttribute("Target"));
+  }
+  const attr=(el,key)=>Array.from(el.attributes).find(a=>a.localName===key)?.value;
+  let skipped=0;
+  for(const para of main.getElementsByTagNameNS("*","p")){
+    let text="";
+    const flush=()=>{if(text.trim())lines.push(text);text="";};
+    const sty=para.getElementsByTagNameNS("*","pStyle")[0];
+    const heading=sty&&/^(?:Heading|标题)\s*([1-6])$/i.exec(attr(sty,"val"));
+    if(heading)text="#".repeat(!lines.length?1:Math.min(6,+heading[1]+1))+" ";
+    else if(para.getElementsByTagNameNS("*","numPr").length)text="- ";
+    for(const el of para.getElementsByTagNameNS("*","*")){
+      const tag=el.localName;
+      if(el.closest('p')!==para)continue;
+      if(tag==="t"){
+        const url=links.get(attr(el.closest("hyperlink")||el,"id"));
+        text+=url&&/^https?:\/\//i.test(url)?'['+el.textContent+']('+url+')':el.textContent;
+      }else if(tag==="tab")text+="\t";
+      else if(tag==="br"||tag==="cr")flush();
+      else if(tag==="blip"||tag==="imagedata"){
+        const dest=links.get(attr(el,"embed")||attr(el,"id"))||"";
+        const path=dest.startsWith("/")?dest.slice(1):"word/"+dest;
+        if(!/^word\/media\/[^/]+\.(png|jpe?g|webp|gif)$/i.test(path)||!files.has(path)){skipped++;continue;}
+        if(!assets.has(path)){
+          const blob=await read(path);
+          assets.set(path,await registerPicture(blob));
+        }
+        flush();lines.push(assets.get(path));
+      }
+    }
+    flush();
+  }
+  if(!lines.length)throw Error("文档没有可读取的正文");
+  return {text:lines.join("\n"),skipped};
+}
+async function registerPicture(blob){
+  if(blob.size>25*1024*1024)throw Error("单张图片请控制在 25 MB 以内");
+  const bytes=new Uint8Array(await blob.slice(0,12).arrayBuffer());
+  const magic=String.fromCharCode(...bytes);
+  const type=magic.startsWith("\x89PNG")?"png":magic.startsWith("\xff\xd8\xff")?"jpeg":magic.startsWith("GIF8")?"gif":magic.startsWith("RIFF")&&magic.endsWith("WEBP")?"webp":"";
+  if(!type)throw Error("仅支持 JPG、PNG、GIF、WebP 配图");
+  const url=await new Promise((resolve,reject)=>{
+    const rd=new FileReader();
+    rd.onload=()=>resolve(rd.result);rd.onerror=reject;
+    rd.readAsDataURL(blob.slice(0,blob.size,"image/"+type));
+  });
+  const key="muse-"+Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,"0")).join("")+"."+type;
+  embedded[key]=url;
+  return "![]("+key+")";
+}
+function importFiles(photos){
+  const input=$("file");
+  input.value="";
+  input.accept=photos?".jpg,.jpeg,.png,.gif,.webp":".docx,.txt,.md,.markdown";
+  input.multiple=photos;
+  const area=$("source"), pos=area.selectionStart, before=doc.text;
+  input.onchange=async()=>{
+    const files=[...input.files];
+    if(!files.length)return;
+    try{
+      if(photos){
+        const marks=[];
+        for(const file of files)marks.push(await registerPicture(file));
+        if(before!==doc.text)throw Error("正文已变化，请重新插入配图");
+        const insert="\n"+marks.join("\n")+"\n";
+        area.setRangeText(insert,pos,pos,"end");
+        area.dispatchEvent(new Event("input"));
+      }else{
+        const file=files[0], word=/\.docx$/i.test(file.name);
+        const result=word?await readWord(file):{text:await file.text()};
+        if(before!==doc.text)throw Error("正文已变化，请重新导入");
+        setSource(result.text);
+        if(word)toast("已导入 "+report.local.length+" 张配图"+(result.skipped?"，跳过 "+result.skipped+" 张不支持的图片":""));
+      }
+    }catch(e){toast("导入失败 · "+e.message);}
+  };
+  input.click();
+}

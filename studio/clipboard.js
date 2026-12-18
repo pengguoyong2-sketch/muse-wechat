@@ -19,6 +19,7 @@ async function copyRich(node, plain, notify, rawHtml) {
     }
     source = box.innerHTML;
   }
+  source=source.replace(/<section\b[^>]*\brole="checkbox"[^>]*>/g,s=>s.replace(/ (?:role|tabindex|aria-label|aria-checked)="[^"]*"/g,"").replace(/cursor: pointer;/g,""));
   const html = source.replace(/<(animateTransform|animateMotion|animate|set)\b([^<>]*?)\s*\/>/gi,
     "<$1$2></$1>").replace(/<svg\b(?![^>]*\bxmlns=)/gi, '<svg xmlns="http://www.w3.org/2000/svg"');
   const success = () => notify("富文本已复制，请在「动图助手」回贴核验，并用手机预览。");
