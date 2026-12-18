@@ -521,6 +521,16 @@ select {
   header .identity svg {display:none}
   header button, header button.main {padding-inline:3px;font-size:12px}
 }
+#showBlocks{color:var(--rust);margin:0 0 10px;padding:3px 0;font-size:13px}
+#blockSample{max-width:390px;margin:auto}
+#blockSummary,#blockHelp{color:var(--muted);font-size:13px;line-height:1.6;margin:3px 0 10px}
+.componentTools{border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:14px}
+#paper section[data-muse-strip]{scroll-snap-type:x proximity}
+#paper section[data-muse-strip]>section{scroll-snap-align:start}
+#edit label select{min-width:0;padding:6px}
+#paper>section>section:not([data-muse-strip]){cursor:pointer}
+#write .toolbar{gap:3px}
+#write .toolbar button{padding:5px}
 </style>
 <body data-view="preview">
 <header>
@@ -534,8 +544,8 @@ select {
 <nav id="tabs"><button data-view="write">写原稿</button><button data-view="preview">看效果</button><button data-view="edit">调样式</button></nav>
 <main>
   <section id="write">
-    <div class="toolbar"><h2 data-i="file">原稿</h2><button id="import" data-i="import">导入</button><button id="undo" data-i="undo" title="撤销" aria-label="撤销"></button><button id="redo" data-i="redo" title="重做" aria-label="重做"></button></div>
-    <textarea spellcheck="false" id="source" aria-label="文章原稿" placeholder="粘贴一篇文章，或导入 Markdown / TXT 文件"></textarea>
+    <div class="toolbar"><h2 data-i="file">原稿</h2><button id="import" data-i="import">导入</button><button id="photo" title="插入配图">配图</button><button id="undo" data-i="undo" title="撤销" aria-label="撤销"></button><button id="redo" data-i="redo" title="重做" aria-label="重做"></button></div>
+    <textarea spellcheck="false" id="source" aria-label="文章原稿" placeholder="粘贴一篇文章，或导入 Word (.docx) / Markdown / TXT 文件"></textarea>
     <footer><small id="count"></small><button id="clear">清空</button><button id="sample">载入示例</button></footer>
   </section>
   <section id="preview">
@@ -547,6 +557,9 @@ select {
     <div class="controls">
       <h3>文章主题</h3>
       <div id="themes"></div>
+      <label>版式<select id="layout"><option value="auto">杂志排版</option><option value="simple">简洁排版</option></select><button id="relayout">重新排版</button></label>
+      <div id="blockSummary"></div>
+      <button id="showBlocks">查看组件示例</button>
       <label>自动动效<select id="density"><option value="low">克制</option><option value="normal">标准</option><option value="high">丰富</option></select><button id="remix">换一组</button></label>
       <small id="planNote" hidden>当前稿件已逐段指定动效。换成自己的文章后可调整密度。</small>
       <h3>文字与品牌</h3>
@@ -560,7 +573,7 @@ select {
         <div class="row"><button id="saveProfile">记住偏好</button><button id="forget">忘记</button></div>
         <div class="row"><button id="importProfile">导入偏好</button><button id="exportProfile">导出偏好</button></div>
       </details>
-      <p class="hint" data-i="pen">点预览中的段落，可单独调整字效</p>
+      <p class="hint" data-i="pen">点预览换组件或字效，点清单圆圈勾选。复制保留勾选状态。</p>
       <button id="install" data-i="box">安装与许可</button>
     </div>
   </aside>
@@ -590,6 +603,7 @@ async function copyRich(node, plain, notify, rawHtml) {
     }
     source = box.innerHTML;
   }
+  source=source.replace(/<section\b[^>]*\brole="checkbox"[^>]*>/g,s=>s.replace(/ (?:role|tabindex|aria-label|aria-checked)="[^"]*"/g,"").replace(/cursor: pointer;/g,""));
   const html = source.replace(/<(animateTransform|animateMotion|animate|set)\b([^<>]*?)\s*\/>/gi,
     "<$1$2></$1>").replace(/<svg\b(?![^>]*\bxmlns=)/gi, '<svg xmlns="http://www.w3.org/2000/svg"');
   const success = () => notify("富文本已复制，请在「动图助手」回贴核验，并用手机预览。");
@@ -2048,7 +2062,7 @@ const defaults = {
   theme: themes[0].theme_id,
   size: 16,
   leading: 1.9,
-  density: "normal",
+  density: "normal", layout:"auto",
   accent: "",
   author: "",
   block: ""
@@ -2070,6 +2084,7 @@ function style(input = {}) {
 function prefs(o) {
   return {
     ...style(o),
+    layout:o.layout==="simple"?"simple":"auto",
     density: ["low","high"].includes(o.density) ? o.density : "normal",
     author: String(o.author || "").slice(0, 32),
     block: String(o.block || "")
@@ -2079,7 +2094,7 @@ function prefs(o) {
 function fresh(text, selection = null) {
   return {
     text,
-    edits: {},
+    edits: {}, blocks:{}, checked:{},
     planned: selection !== null,
     choices: Object.fromEntries((selection || []).map(e => [e.line, e]))
   };
@@ -2320,6 +2335,7 @@ function article({ load = false, staticExport = false } = {}) {
     "ft-salmon-briefing": serif
   })[t.theme_id] || font;
   const blueprint = t.theme_id === "blueprint-lab";
+  const design=typeset(lines), tally={};
   let usedPlate=false;
   const titleCss = {
     "warm-cotta-craft": "border-top:3px solid " + c + ";border-bottom:1px solid " + t.border + ";padding:14px 0;",
@@ -2350,7 +2366,7 @@ function article({ load = false, staticExport = false } = {}) {
     const entry = {
       line,
       text,
-      editable,
+      editable, code:fence, block:design.get(line)||"plain",
       effect: null
     };
     r.rows.push(entry);
@@ -2369,7 +2385,7 @@ function article({ load = false, staticExport = false } = {}) {
     } else if (marker === "#") {
       tag = "section";
       css = "margin:0 0 22px;color:" + ink + ";font-size:24px;line-height:1.45;font-weight:700;font-family:" + heading + ";" + titleCss;
-      if (blueprint) {
+      if (blueprint && entry.block==="plain" && !doc.blocks?.[line]) {
         content = (!staticExport && !usedPlate ? blueprintPlate : "") + '<section style="padding:16px 20px 20px">'+content+'</section>';
         usedPlate=true;
       }
@@ -2384,7 +2400,7 @@ function article({ load = false, staticExport = false } = {}) {
     } else if (marker === ">") {
       css = "background-color:" + surface + ";padding:13px 16px;color:" + g + ";margin:18px 0 24px;border-left:3px solid " + c + ";border-radius:4px;font-size:" + Math.max(14, config.size - 1) + "px;line-height:" + config.leading + ";font-family:" + heading + ";overflow-wrap:anywhere;";
       if (blueprint) css="margin:20px 0;padding:14px 16px;color:"+ink+";background-color:"+surface+";border-left:4px solid "+c+";line-height:1.8";
-    } else if (editable && !staticExport) {
+    } else if (editable && !staticExport && (entry.block!=="flow" || doc.edits[line]?.word || doc.choices[line]?.word)) {
       // Reserve the automatic slots independently of local edits. Turning one
       // off never enables a previously suppressed occurrence further down.
       let chosen = doc.choices[line];
@@ -2464,7 +2480,16 @@ function article({ load = false, staticExport = false } = {}) {
         }
       }
     }
-    html += '<' + tag + ' style="' + css + '">' + content + '</' + tag + '>';
+    const k=entry.block;
+    if(k!=="plain"){
+      tally[k]=(tally[k]||0)+1;
+      if(k==="slide"&&design.get(line-1)!=="slide")html+='<section data-muse-strip="" style="white-space:nowrap;overflow-x:auto;max-width:100%;margin:18px 0;padding-bottom:8px">';
+      html+=magazine(entry,content,plain,t,tally[k],staticExport);
+      if(k==="slide"&&design.get(line+1)!=="slide")html+='</section>';
+    }else{
+      if(doc.blocks?.[line]==="plain"){tag="p";css=pTypo+"margin:0 0 19px;";}
+      html += '<' + tag + ' style="' + css + '">' + content + '</' + tag + '>';
+    }
     r.plain.push(plain);
   });
   if (fence) r.issues.push("代码围栏未闭合，请检查末行");
@@ -2473,6 +2498,124 @@ function article({ load = false, staticExport = false } = {}) {
   if (minutes.length > 1) r.issues.push("文中出现多个时长，请核对语境：" + minutes.join("、"));
   r.html = '<section style="background-color:' + t.canvas + ';padding:27px 22px;font-family:' + font + ';font-size:' + config.size + 'px;line-height:' + config.leading + ';letter-spacing:.035em;color:' + body + ';overflow-wrap:anywhere;box-sizing:border-box">' + html + '</section>';
   return r;
+}
+
+// Each source row keeps one root, including inside a horizontally scrolling strip.
+const blocks = {auto:"自动识别",plain:"普通正文",cover:"主题刊头",chapter:"章节标题",focus:"重点卡片",quote:"金句引用",note:"提示 / 批注",picture:"图文画框",slide:"横滑卡组",check:"自查清单",chart:"主题数据图",flow:"流程路线图",scroll:"440px 资料框",end:"结语卡"};
+function numbersIn(text){
+  return Array.from(text.matchAll(/(?<![\d.\-负])((?:100|[1-9]?\d)(?:\.\d+)?)\s*[%％]/g),m=>Number(m[1])).filter(x=>x<=100).slice(0,8);
+}
+function typeset(lines){
+  const rows=[], result=new Map();
+  let code=false;
+  for(const [i,s] of lines.entries()){
+    if(/^\s*```/.test(s)){code=!code;continue;}
+    if(code||!s.trim()||/^---\s*$/.test(s))continue;
+    rows.push({n:i+1,s:s.trim()});
+  }
+  const auto=config.layout!=="simple", variant=doc.layoutSeed||0;
+  let lastCard=-6,lastHeading=-8;
+  rows.forEach(({n,s},i)=>{
+    let kind="plain";
+    const short=s.length<=38, picture=/^!\[[^\]]*\]\(/.test(s);
+    if(auto){
+      if(/^#\s/.test(s)||(!i&&rows.length>=4&&s.length<=86&&!/^(?:[>*\-`]|\d+[.)、]|!\[|请帮我|你是)|[。；]$/.test(s)))kind="cover";
+      else if(picture)kind=(/^!\[/.test(rows[i+1]?.s||"")&&rows[i+1].n===n+1||/^!\[/.test(rows[i-1]?.s||"")&&rows[i-1].n===n-1)?"slide":"picture";
+      else if(/^#{2,6}\s/.test(s)||short&&/^(?:第[一二三四五六七八九十百\d]+[章节部分步篇]|[一二三四五六七八九十]+[、.．]|\d{2}\s+|小结|总结(?![：:，])|写在最后|最后的话|安装方法|如何使用|附录)/.test(s))kind="chapter";
+      else if(/^>\s/.test(s))kind="quote";
+      else if(/^(?:[-+*]\s+|[☑☐□✓✔]|\[[ xX]\]|\d+[.)、]\s*|待办[:：])/.test(s))kind="check";
+      else if(/^(?:提示词|指令|资料|参考资料|长文摘录)[:：]/.test(s)&&s.length>160)kind="scroll";
+      else if(/^(注意|提醒|提示|建议|小贴士|划重点|不要忘记|风险|记住|提示词|说明)[:：，]/.test(s))kind="note";
+      else if(numbersIn(s).length&&s.length<180&&!/[-负]\s*\d/.test(s))kind="chart";
+      else if(/(?:→|⇒|->|—>)/.test(s)&&s.length<180)kind="flow";
+      else if(/^(?:结语|总结|最后|总之|一句话总结|写在最后)[：:，]/.test(s))kind="end";
+      else if(i-lastHeading>6&&short&&/[?？]$/.test(s)&&s.length>=7&&i>2)kind="chapter";
+      else if(i-lastCard>=4&&/^(?:核心|关键|重点|结论|答案|好处|最重要|这意味着|说白了|换句话说|简单来说|我的建议|本质上)/.test(s))kind="focus";
+      else if(i>1&&rows.length>=8&&i-lastCard>=6&&i-lastHeading>=3&&s.length>=10&&s.length<=92&&!/^[`#]|https?:/.test(s)
+        &&(i-lastCard>=10||/[！!：:]$/.test(s)||((i+variant*3)%7===4)))kind=["focus","quote","note"][(variant+Math.floor(i/7))%3];
+    }
+    const custom=doc.blocks?.[n];
+    if(custom&&Object.hasOwn(blocks,custom))kind=custom;
+    if(kind==="chapter"||kind==="cover")lastHeading=i;
+    if(kind!=="plain")lastCard=i;
+    result.set(n,kind);
+  });
+  return result;
+}
+
+function magazine(entry,content,plain,t,seq,staticExport){
+  const {primary:c,secondary:g,ink,body,surface,border,highlight_tint:tint}=t;
+  const id=themes.findIndex(x=>x.theme_id===t.theme_id), k=entry.block;
+  const rad=[10,2,0,3,16,6][id], rule='1px solid '+border;
+  const base='box-sizing:border-box;max-width:100%;overflow-wrap:anywhere;line-height:1.85;color:'+body+';font-size:'+config.size+'px;';
+  const box=(inner,style)=>'<section style="'+style+'">'+inner+'</section>';
+  const stripe=(color,w,h,extra='')=>box('', 'background-color:'+color+';width:'+w+';height:'+h+'px;line-height:0;'+extra);
+  let style='margin:20px 0;padding:16px;border:'+rule+';background-color:'+surface+';border-radius:'+rad+'px;';
+  const dots=Array.from({length:5},(_,i)=>'<span style="display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;background-color:'+(i<3?c:g)+'"></span>').join('');
+  const ornament=[
+    stripe(c,'32px',4,'margin-bottom:14px;')+stripe(g,'100%',1,'margin-bottom:14px;'),
+    stripe('#F68549','25%',4,'margin-bottom:14px;'),
+    box('', 'border-top:4px double '+c+';border-bottom:1px solid '+c+';height:5px;margin-bottom:14px;'),
+    box('', 'margin:0 auto 16px;width:25px;height:25px;border:3px double '+g+';border-radius:50%;background-color:'+tint+';'),
+    stripe('#CBE4D6','32%',12,'margin:-21px auto 12px;')+box(dots,'text-align:right;line-height:1;margin-bottom:10px;'),
+    box(dots,'line-height:1;margin-bottom:22px;border-bottom:'+rule+';padding-bottom:10px;')
+  ][id];
+  if(k==="cover"){
+    style+='font-weight:800;line-height:1.55;font-size:24px;color:'+ink+';margin:0 0 26px;'+[
+      'padding:21px 18px;font-family:'+serif+';border-top:4px solid '+c+';',
+      'border:0;color:white;background-color:#0D3772;padding:0;border-bottom:4px solid #F68549;',
+      'padding:16px 14px 20px;font-family:'+serif+';border:0;border-bottom:2px solid '+c+';',
+      'text-align:center;font-family:'+serif+';letter-spacing:.09em;padding:22px 14px;border:3px double '+c+';',
+      'padding:18px;border:1px solid #EFE8D5;background-color:#FFFDF6;',
+      'border:0;background-color:white;padding:0 0 20px;border-bottom:2px solid '+ink+';'
+    ][id];
+    content=id===1?(!staticExport&&seq===1?blueprintPlate:"")+box(ornament+content,'padding:18px;'):ornament+content;
+  }else if(k==="chapter"){
+    style='margin:32px 0 16px;line-height:1.5;font-weight:750;font-size:20px;color:'+ink+';'+[
+      'font-family:'+serif+';border-left:5px solid '+c+';padding-left:12px;',
+      'padding:10px 0;border-top:2px solid '+c+';border-bottom:1px dashed '+g+';',
+      'padding:9px 0;border-top:3px double '+c+';border-bottom:1px solid '+c+';font-family:'+serif+';',
+      'text-align:center;color:'+c+';padding:9px 0;font-family:'+serif+';letter-spacing:.1em;border-block:1px solid '+border+';',
+      'padding:8px 16px;display:table;color:'+c+';background-color:'+tint+';border-radius:28px;',
+      'padding-top:12px;border-top:'+rule+';'
+    ][id];
+    if(id===5||id===3) content=stripe(g,id===5?'24px':'12px',4,id===3?'margin:0 auto 8px;':'margin-bottom:8px;')+content;
+  }else if(k==="focus"||k==="end"){
+    style+='font-weight:650;color:'+ink+';border-top:3px solid '+c+';'+(k==="end"?'text-align:center;margin-top:32px;':'');
+    content=box(dots,'line-height:1;margin-bottom:10px;')+content;
+  }else if(k==="quote"){
+    style='margin:22px 0;padding:10px 15px;color:'+ink+';border-left:3px solid '+g+';background-color:'+surface+';font-family:'+serif+';font-size:'+(config.size+1)+'px;';
+  }else if(k==="note"||k==="scroll"){
+    style+='border-left:4px solid '+g+';'+(k==="scroll"?'max-height:440px;overflow-y:auto;':'');
+  }else if(k==="picture"||k==="slide"){
+    style+='padding:8px 9px 14px;'+(id===4?'background-color:white;border-bottom:10px solid #F6EBD9;':'');
+    if(k==="slide") style+='display:inline-block;vertical-align:top;width:84%;white-space:normal;margin:0 12px 0 0;';
+    if(id===4)content=stripe('#CBE4D6','32%',9,'margin:0 auto 8px;')+content;
+  }else if(k==="check"){
+    style+='margin:5px 0;padding:12px;display:flex;align-items:flex-start;';
+    const done=doc.checked?.[entry.line]??/^(?:[-*+]\s*)?(?:\[[xX]\]|[☑✓✔])/.test(entry.text);
+    content=box(done?box('', 'width:5px;height:10px;border:solid white;border-width:0 2px 2px 0;transform:rotate(45deg);margin:1px auto;'):'',
+      'box-sizing:border-box;flex:0 0 20px;width:20px;height:20px;margin:5px 10px 0 0;border:2px solid '+c+';border-radius:50%;background-color:'+(done?c:'white')+';')+box(content,'min-width:0;flex:1;');
+  }else if(k==="chart"||k==="flow"){
+    const perc=numbersIn(plain);
+    const stages=plain.split(/\s*(?:→|⇒|->|—>)\s*/).filter(Boolean);
+    if(k==="chart"&&perc.length){
+      const bars=perc.map(v=>box(stripe(c,v+'%',9,'border-radius:'+rad+'px;'),'overflow:hidden;margin:7px 0 0;background-color:'+border+';border-radius:'+rad+'px;')).join('');
+      const needles=perc.map(v=>box(stripe(g,'5px',13,'margin-left:'+Math.min(98,v)+'%;'),'margin:6px 0 0;background-color:'+tint+';border-bottom:1px solid '+c+';')).join('');
+      const columns=perc.map(v=>'<span style="display:inline-block;vertical-align:bottom;width:'+80/perc.length+'%;margin:0 '+9/perc.length+'%;background-color:'+c+';height:'+v*.75+'px;border-radius:'+rad+'px '+rad+'px 0 0"></span>').join('');
+      // All plots use a fixed 0–100 scale and the same order as the source.
+      const stems=perc.map(v=>box(stripe(g,v+'%',4,'border-radius:4px;'),'margin:12px 0;background-color:'+border+';border-radius:4px;')).join('');
+      const ribbons=perc.map(v=>box(stripe(c,v+'%',14,'border-radius:2px;'),'margin:7px 0;border-radius:4px;padding:3px;border:1px dashed '+g+';')).join('');
+      const gauges=perc.map(v=>box(stripe(c,v+'%',5),'margin:10px 0;background-color:'+border+';border-left:2px solid '+ink+';border-right:2px solid '+ink+';')).join('');
+      const plot=[bars,needles,box(columns,'border-bottom:1px solid '+c+';line-height:75px;'),stems,ribbons,gauges][id];
+      content+=box(plot,'margin-top:14px;');
+    }else if(stages.length>1&&stages.join('')&&content===leaf(plain)){
+      content=plain.split(/(→|⇒|->|—>)/).map((s,i)=>i%2?box(leaf(s),'color:'+g+';text-align:center;'):box(leaf(s),'background-color:'+tint+';border-left:3px solid '+c+';padding:6px 12px;')).join('');
+    }else{
+      content=stripe(c,'32px',3,'margin-bottom:10px;')+content;
+    }
+  }
+  return box(content,base+style);
 }
 
 const icons = {
@@ -2558,7 +2701,7 @@ function record(typing = false) {
 
 function restore(serialized) {
   const state = JSON.parse(serialized);
-  doc = state.doc;
+  doc = {blocks:{},checked:{},...state.doc};
   config = prefs(state.config);
   showImages = false;
   lastEdit = 0;
@@ -2602,9 +2745,9 @@ $("source").oninput = e => {
     j = 0;
   while (i < Math.min(a.length, b.length) && a[i] === b[i]) i++;
   while (j < Math.min(a.length, b.length) - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
-  for (const key of ["edits", "choices"]) {
+  for (const key of ["edits", "choices", "blocks", "checked"]) {
     const next = {};
-    for (const [s, v] of Object.entries(doc[key])) {
+    for (const [s, v] of Object.entries(doc[key]||{})) {
       const n = Number(s);
       if (n <= i) next[n] = v;
       else if (n > a.length - j) next[n + b.length - a.length] = v;
@@ -2633,7 +2776,7 @@ themes.forEach((t, i) => {
   b.onclick = () => change("theme", t.theme_id);
   $("themes").append(b);
 });
-for (const key of ["author", "block", "density", "size", "leading", "accent"]) {
+for (const key of ["author", "block", "layout", "density", "size", "leading", "accent"]) {
   $(key).oninput = e => {
     record(true);
     config[key] = ["size", "leading"].includes(key) ? Number(e.target.value) : e.target.value;
@@ -2675,6 +2818,7 @@ function download(name, text, type = "text/plain") {
 function pick(accept, callback) {
   const input = $("file");
   input.value = "";
+  input.multiple=false;
   input.accept = accept;
   input.onchange = async () => {
     if (!input.files.length) return;
@@ -2686,7 +2830,8 @@ function pick(accept, callback) {
   };
   input.click();
 }
-$("import").onclick = () => pick(".md,.markdown,.txt", setSource);
+$("import").onclick = () => importFiles(false);
+$("photo").onclick = () => importFiles(true);
 $("importProfile").onclick = () => pick(".json", text => {
   const obj = JSON.parse(text);
   if (!themes.some(t => t.theme_id === resolveTheme(obj.theme))) throw Error();
@@ -2700,10 +2845,10 @@ $("exportProfile").onclick = () => download("muse-profile.json", JSON.stringify(
 function render() {
   const s = $("source");
   if (s.value !== doc.text) s.value = doc.text;
-  $("count").textContent = doc.text.replace(/\s/g, "").length + " 字";
+
   $("undo").disabled = !before.length;
   $("redo").disabled = !after.length;
-  for (const k of ["size", "leading", "author", "block", "density", "accent"]) {
+  for (const k of ["size", "leading", "author", "block", "layout", "density", "accent"]) {
     const value = k === "accent" ? config.accent || theme().primary : config[k];
     if (String(value) !== $(k).value) $(k).value = value;
   }
@@ -2716,7 +2861,10 @@ function render() {
   [...$("themes").children].forEach((b, i) => b.setAttribute("aria-pressed", themes[i].theme_id === config.theme));
   const r = report = article({ load: showImages });
   $("paper").innerHTML = r.html;
-  const nodes = [...$("paper").firstElementChild.children].filter(el => el.textContent || el.querySelector("img") || el.style.minHeight);
+  $("count").textContent = r.plain.join("").replace(/\s/g,"").length+" 字"+(r.local.length?" · "+r.local.length+" 图":"");
+  const total=r.rows.filter(x=>x.block!=="plain").length;
+  $("blockSummary").textContent=total ? total+" 处组件 · 点预览即可替换" : "点预览段落可指定组件";
+  const nodes = [...$("paper").firstElementChild.children].flatMap(el=>el.hasAttribute("data-muse-strip")?[...el.children]:[el]).filter(el => el.textContent || el.querySelector("img") || el.style.minHeight);
   if (config.author.trim()) nodes.shift();
   const targets = [...$("paper").querySelectorAll("a")].map(a => a.getAttribute("href"));
   if (JSON.stringify(targets) !== JSON.stringify(r.links)) r.issues.push("链接地址与输入不一致，请检查");
@@ -2724,7 +2872,21 @@ function render() {
   r.rows.forEach((row, i) => {
     const node = nodes[i];
     if (node?.textContent !== r.plain[i]) r.changed.push(row.line);
-    if (node?.tagName === "P") node.onclick = e => {
+    if(row.block==="check" && node?.firstElementChild){
+      const mark=node.firstElementChild;
+      mark.style.cursor="pointer";
+      mark.tabIndex=0;
+      mark.setAttribute("role","checkbox");
+      mark.setAttribute("aria-label","勾选本项");
+      mark.setAttribute("aria-checked",String(!!mark.firstElementChild));
+      mark.onkeydown=e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();mark.click();}};
+      mark.onclick=e=>{
+        e.stopPropagation();record();
+        doc.checked[row.line]=!mark.firstElementChild;
+        render();
+      };
+    }
+    if(node&&!row.code) node.onclick = e => {
       e.preventDefault();
       if (getSelection().isCollapsed) edit(row);
     };
@@ -2749,9 +2911,66 @@ function render() {
   prepareWechat($("paper"),$("copy"),!doc.text.trim());
 }
 
+$("showBlocks").onclick=()=>{
+  show("组件示例",'<p>试试横滑卡片和点击清单圆圈。关闭窗口即可回到自己的文章。</p><div id="blockSample"></div>');
+  const sample=fresh(["从初稿到发布","01 先找到文章的主线","读者看完，能独立做哪一件事？","建议：把答案写成短短一句话。","选题 → 试写 → 校对","示例进度：初稿 80%，校对 45%","左滑看下一张","第二张 · 对照原稿","第三张 · 确认配图","确认标题","核对引用来源","总结：让读者看完就能动手。"].join("\n"));
+  ["cover","chapter","focus","note","flow","chart","slide","slide","slide","check","check","end"].forEach((key,i)=>sample.blocks[i+1]=key);
+  function demo(){
+    const original=doc, author=config.author;
+    try{
+      doc=sample;
+      config.author="";
+      $("blockSample").innerHTML=article({staticExport:true}).html;
+      const nodes=$("blockSample").firstElementChild.children;
+      for(const i of [7,8]){
+        nodes[i].style.cursor="pointer";
+        nodes[i].onclick=()=>{sample.checked[i+3]=!sample.checked[i+3];demo();};
+      }
+    }finally{doc=original;config.author=author;}
+  }
+  demo();
+};
+$("relayout").onclick=()=>{
+  record();
+  config.layout="auto";
+  doc.layoutSeed=(doc.layoutSeed||0)+1;
+  render();
+  toast("已重新分配重点卡，手动设置保持不变");
+};
+
+function componentPicker(row){
+  $("content").insertAdjacentHTML("afterbegin",'<div class="componentTools"><label>组件<select id="blockKind">'+Object.entries(blocks).map(([key,label])=>'<option value="'+key+'">'+label+(key==="auto"?" · 当前"+blocks[row.block]:"")+'</option>').join("")+'</select></label><div id="blockHelp"></div><div id="groupOptions" hidden><label>连续行数<input id="groupSize" type="number" min="1" max="12" value="1"></label></div><div class="row"><button id="setBlock" class="main">应用组件</button><button id="nextBlock">更换样式</button></div></div>');
+  const menu=$("blockKind");
+  menu.value=doc.blocks[row.line]||"auto";
+  const hints={slide:"连续原稿行组成一组，可横向滑动。",check:"在预览中点圆圈可勾选，微信里按静态状态展示。",chart:"按原文中百分数的先后顺序绘制，最多 8 个。",flow:"用 → 分隔步骤，例如 采集 → 剪辑 → 发布。",scroll:"长资料超过 440 像素时可在框内滚动。"};
+  menu.onchange=()=>{$("groupOptions").hidden=!["slide","check"].includes(menu.value);$("blockHelp").textContent=hints[menu.value]||"";};
+  menu.onchange();
+  $("nextBlock").onclick=()=>{
+    const list=["focus","note","quote","chapter","end","plain"];
+    menu.value=list[(list.indexOf(menu.value==="auto"?row.block:menu.value)+1)%list.length];
+    menu.onchange();
+  };
+  $("setBlock").onclick=()=>{
+    const kind=menu.value;
+    if(kind==="chart"&&!numbersIn(row.text).length)return toast("请先在原文中填写百分数，如 32%");
+    if(kind==="flow"&&!/(→|⇒|->|—>)/.test(row.text))return toast("请在原文中使用 → 分隔步骤");
+    record();
+    if(kind==="auto")delete doc.blocks[row.line];
+    else {
+      const size=["slide","check"].includes(kind)?Math.min(12,Math.max(1,Math.floor(Number($("groupSize").value)||1))):1;
+      for(let i=0;i<size;i++){
+        const target=report.rows.find(x=>x.line===row.line+i);
+        if(!target||target.code)break;
+        doc.blocks[target.line]=kind;
+      }
+    }
+    dialog.close();render();
+  };
+}
+
 function edit(row) {
   if (!row.editable) {
-    toast("含链接、代码、引用或已有强调，已保留原样");
+    show("第 "+row.line+" 行 · 组件", "<p>"+esc(row.text)+"</p>"); componentPicker(row);
     return;
   }
   const {
@@ -2761,6 +2980,7 @@ function edit(row) {
   } = row;
   const opts = Object.entries(effects).map(([k, [label]]) => '<option value="' + k + '">' + label + (depth.includes(k) ? " · 立体" : "") + '</option>').join("");
   show("第 " + line + " 行 · 仅修改本段", '<p>' + esc(text) + '</p><label>原词<input maxlength="7" id="word" placeholder="原文中连续 2–7 个汉字"></label><label>动效<select id="kind">' + opts + '</select></label><div id="effectDemo"></div><div class="row"><button id="apply" class="main">应用</button><button id="disable">本段静态</button><button id="auto">还原</button></div><div class="row"><button id="never">禁用此词</button></div>');
+  componentPicker(row);
   if (row.scene) $("effectDemo").insertAdjacentHTML("beforebegin", "<p>"+(row.scene.type==="drawing"?"文章专属插图":"句号动效")+" · "+esc(row.scene.word)+"。应用字效会替换本段插图，还原可恢复。</p>");
   const chosen = doc.edits[line]?.word ? doc.edits[line] : (effect?.kind==="m_draw" ? {word:effect.word,kind:"m_stack"} : effect) || recommend(text) || recommend(text,true) || (row.scene && {word:(row.scene.word.match(/[一-鿿]{2,7}/)||[])[0]});
   $("word").value = chosen?.word || "";
@@ -2858,12 +3078,16 @@ $("history").onclick = function history() {
     versions.unshift({
       name: doc.text.trim().slice(0, 20) || "空白稿",
       time: new Date().toLocaleString(),
+      photos:Object.fromEntries(report.local.filter(k=>k.startsWith("muse-")).map(k=>[k,embedded[k]])),
       state: snapshot()
     });
     if (put("versions", versions)) history();
   };
   document.querySelectorAll("[data-index]").forEach(b => b.onclick = () => {
     record();
+    for(const [key,val] of Object.entries(versions[b.dataset.index].photos||{})){
+      if(/^muse-[a-f0-9-]+\.[a-z]+$/.test(key)&&/^data:image\/(jpeg|png|gif|webp);base64,[a-zA-Z0-9+/=]+$/.test(val))embedded[key]=val;
+    }
     restore(versions[b.dataset.index].state);
     dialog.close();
     toast("已恢复，可撤销");
@@ -2931,6 +3155,134 @@ window.addEventListener("hashchange", () => {
   toast("已套用同款样式");
 });
 if (shared) toast("已套用同款样式，可换成自己的原稿");
+
+// Read only the document, its relationships and referenced raster images.
+// No remote resources or macros are opened. Bound inflated bytes before parsing XML.
+async function readWord(file){
+  if(file.size>60*1024*1024)throw Error("请使用 60 MB 以内的 DOCX");
+  const buf=await file.arrayBuffer(), data=new DataView(buf), decoder=new TextDecoder();
+  const u16=i=>data.getUint16(i,true), u32=i=>data.getUint32(i,true);
+  let end=buf.byteLength-22;
+  while(end>=Math.max(0,buf.byteLength-65557)&&u32(end)!==0x06054b50)end--;
+  if(end<0||u32(end)!==0x06054b50||u16(end+10)>4096)throw Error("请使用未加密的 DOCX 文件");
+  const files=new Map();
+  let offset=u32(end+16),remaining=90*1024*1024;
+  for(let i=0;i<u16(end+10);i++){
+    if(u32(offset)!==0x02014b50)throw Error("Word 文件目录不完整");
+    const n=u16(offset+28), name=decoder.decode(buf.slice(offset+46,offset+46+n));
+    files.set(name,{method:u16(offset+10),size:u32(offset+24),bytes:u32(offset+20),pos:u32(offset+42)});
+    offset+=46+n+u16(offset+30)+u16(offset+32);
+  }
+  async function read(name){
+    const f=files.get(name);
+    if(!f||f.size>remaining||f.size>32*1024*1024||u32(f.pos)!==0x04034b50)throw Error("缺少文件或解压内容过大");
+    remaining-=f.size;
+    const start=f.pos+30+u16(f.pos+26)+u16(f.pos+28);
+    if(start+f.bytes>buf.byteLength)throw Error("文件内容不完整");
+    const raw=new Blob([buf.slice(start,start+f.bytes)]);
+    if(!f.method&&raw.size===f.size)return raw;
+    if(f.method!==8||!window.DecompressionStream)throw Error("请用新版 Chrome 打开 DOCX");
+    const reader=raw.stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+    const chunks=[];
+    let size=0;
+    while(true){
+      const {value,done}=await reader.read();
+      if(done)break;
+      size+=value.length;
+      if(size>f.size){await reader.cancel();throw Error("解压大小异常");}
+      chunks.push(value);
+    }
+    if(size!==f.size)throw Error("文件不完整");
+    return new Blob(chunks);
+  }
+  async function xml(name){
+    const s=await (await read(name)).text();
+    if(/<!DOCTYPE/i.test(s))throw Error("不支持此类 XML");
+    const x=new DOMParser().parseFromString(s,"application/xml");
+    if(x.querySelector("parsererror"))throw Error("Word 文档 XML 无效");
+    return x;
+  }
+  const main=await xml("word/document.xml"), rel="word/_rels/document.xml.rels";
+  const links=new Map(), assets=new Map(), lines=[];
+  if(files.has(rel))for(const item of (await xml(rel)).getElementsByTagNameNS("*","Relationship")){
+    links.set(item.getAttribute("Id"),item.getAttribute("Target"));
+  }
+  const attr=(el,key)=>Array.from(el.attributes).find(a=>a.localName===key)?.value;
+  let skipped=0;
+  for(const para of main.getElementsByTagNameNS("*","p")){
+    let text="";
+    const flush=()=>{if(text.trim())lines.push(text);text="";};
+    const sty=para.getElementsByTagNameNS("*","pStyle")[0];
+    const heading=sty&&/^(?:Heading|标题)\s*([1-6])$/i.exec(attr(sty,"val"));
+    if(heading)text="#".repeat(!lines.length?1:Math.min(6,+heading[1]+1))+" ";
+    else if(para.getElementsByTagNameNS("*","numPr").length)text="- ";
+    for(const el of para.getElementsByTagNameNS("*","*")){
+      const tag=el.localName;
+      if(el.closest('p')!==para)continue;
+      if(tag==="t"){
+        const url=links.get(attr(el.closest("hyperlink")||el,"id"));
+        text+=url&&/^https?:\/\//i.test(url)?'['+el.textContent+']('+url+')':el.textContent;
+      }else if(tag==="tab")text+="\t";
+      else if(tag==="br"||tag==="cr")flush();
+      else if(tag==="blip"||tag==="imagedata"){
+        const dest=links.get(attr(el,"embed")||attr(el,"id"))||"";
+        const path=dest.startsWith("/")?dest.slice(1):"word/"+dest;
+        if(!/^word\/media\/[^/]+\.(png|jpe?g|webp|gif)$/i.test(path)||!files.has(path)){skipped++;continue;}
+        if(!assets.has(path)){
+          const blob=await read(path);
+          assets.set(path,await registerPicture(blob));
+        }
+        flush();lines.push(assets.get(path));
+      }
+    }
+    flush();
+  }
+  if(!lines.length)throw Error("文档没有可读取的正文");
+  return {text:lines.join("\n"),skipped};
+}
+async function registerPicture(blob){
+  if(blob.size>25*1024*1024)throw Error("单张图片请控制在 25 MB 以内");
+  const bytes=new Uint8Array(await blob.slice(0,12).arrayBuffer());
+  const magic=String.fromCharCode(...bytes);
+  const type=magic.startsWith("\x89PNG")?"png":magic.startsWith("\xff\xd8\xff")?"jpeg":magic.startsWith("GIF8")?"gif":magic.startsWith("RIFF")&&magic.endsWith("WEBP")?"webp":"";
+  if(!type)throw Error("仅支持 JPG、PNG、GIF、WebP 配图");
+  const url=await new Promise((resolve,reject)=>{
+    const rd=new FileReader();
+    rd.onload=()=>resolve(rd.result);rd.onerror=reject;
+    rd.readAsDataURL(blob.slice(0,blob.size,"image/"+type));
+  });
+  const key="muse-"+Array.from(crypto.getRandomValues(new Uint8Array(8)),x=>x.toString(16).padStart(2,"0")).join("")+"."+type;
+  embedded[key]=url;
+  return "![]("+key+")";
+}
+function importFiles(photos){
+  const input=$("file");
+  input.value="";
+  input.accept=photos?".jpg,.jpeg,.png,.gif,.webp":".docx,.txt,.md,.markdown";
+  input.multiple=photos;
+  const area=$("source"), pos=area.selectionStart, before=doc.text;
+  input.onchange=async()=>{
+    const files=[...input.files];
+    if(!files.length)return;
+    try{
+      if(photos){
+        const marks=[];
+        for(const file of files)marks.push(await registerPicture(file));
+        if(before!==doc.text)throw Error("正文已变化，请重新插入配图");
+        const insert="\n"+marks.join("\n")+"\n";
+        area.setRangeText(insert,pos,pos,"end");
+        area.dispatchEvent(new Event("input"));
+      }else{
+        const file=files[0], word=/\.docx$/i.test(file.name);
+        const result=word?await readWord(file):{text:await file.text()};
+        if(before!==doc.text)throw Error("正文已变化，请重新导入");
+        setSource(result.text);
+        if(word)toast("已导入 "+report.local.length+" 张配图"+(result.skipped?"，跳过 "+result.skipped+" 张不支持的图片":""));
+      }
+    }catch(e){toast("导入失败 · "+e.message);}
+  };
+  input.click();
+}
 </script>
 </body>
 </html>
