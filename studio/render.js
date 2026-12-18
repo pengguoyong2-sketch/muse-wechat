@@ -26,7 +26,7 @@ function style(input = {}) {
 function prefs(o) {
   return {
     ...style(o),
-    layout:o.layout==="simple"?"simple":"auto",
+    layout:["simple","auto"].includes(o.layout)?o.layout:"editorial",
     density: ["low","high"].includes(o.density) ? o.density : "normal",
     author: String(o.author || "").slice(0, 32),
     block: String(o.block || "")
@@ -263,8 +263,11 @@ function article({ load = false, staticExport = false } = {}) {
   let allocated = 0, periods = 0, drawings = 0, lastScene = -10;
   const sceneKinds = new Set();
   const length = doc.text.replace(/!\[[^\]]*\]\([^)]*\)|\s/g,"").length;
+  const editorial=config.layout==="editorial";
+  const design=typeset(lines), tally={};
+  const structure=editorial?editorialStructure(lines,design):null;
   const distributed = !staticExport && !Object.keys(doc.choices).length
-    ? distribute(lines,length,blocked) : null;
+    ? (editorial?editorialMotion(lines,design,structure,length,blocked):distribute(lines,length,blocked)) : null;
   const morphLimit = Math.min(10,Math.ceil(length/550));
   let morphCount=0, lastMorph=-10;
   const budget = Math.min(6, 2 + Math.floor(length/500));
@@ -277,7 +280,6 @@ function article({ load = false, staticExport = false } = {}) {
     "ft-salmon-briefing": serif
   })[t.theme_id] || font;
   const blueprint = t.theme_id === "blueprint-lab";
-  const design=typeset(lines), tally={};
   let usedPlate=false;
   const titleCss = {
     "warm-cotta-craft": "border-top:3px solid " + c + ";border-bottom:1px solid " + t.border + ";padding:14px 0;",
@@ -300,15 +302,18 @@ function article({ load = false, staticExport = false } = {}) {
       html += '<section style="border-top:1px solid ' + t.border + ';margin:24px 0"></section>';
       return;
     }
-    const prefix = !fence && raw.match(/^(#{1,6}|>|[-+*]|\d+[.)])\s+/);
+    if(structure?.breaks.has(line)) html+='<section style="border-top:1px solid '+t.border+';margin:24px 0"></section>';
+    const codeLine=fence||!!structure?.commands.has(line);
+    const beat=structure?.beats.get(line)||line;
+    const prefix = !codeLine && raw.match(/^(#{1,6}|>|[-+*]|\d+[.)])\s+/);
     const marker = prefix && raw.length > prefix[0].length ? prefix[1] : "";
     const text = /^[#>]/.test(marker) ? raw.slice(prefix[0].length) : raw;
     const isList = !fence && !!marker && !/^[#>]/.test(marker);
-    const editable = !fence && !marker && !/`|\*\*|\]\(|:\/\/|<[^>]+>/.test(text);
+    const editable = !codeLine && !marker && !/`|\*\*|\]\(|:\/\/|<[^>]+>/.test(text);
     const entry = {
       line,
       text,
-      editable, code:fence, block:design.get(line)||"plain",
+      editable, code:codeLine, block:design.get(line)||"plain",
       effect: null
     };
     r.rows.push(entry);
@@ -317,17 +322,17 @@ function article({ load = false, staticExport = false } = {}) {
     let {
       html: content,
       plain
-    } = fence ? {
+    } = codeLine ? {
       html: leaf(text),
       plain: text
     } : inline(text, line, t, r, load);
-    if (fence) {
+    if (codeLine) {
       tag = "section";
       css = "background-color:" + surface + ";padding:4px 12px;margin:0;border-left:3px solid " + t.border_mid + ";font-size:13.5px;line-height:1.7;color:" + ink + ";font-family:Menlo,Consolas,monospace;min-height:24px;white-space:pre-wrap;overflow-wrap:anywhere;";
-    } else if (marker === "#") {
+    } else if (marker === "#" || (editorial && entry.block==="cover")) {
       tag = "section";
       css = "margin:0 0 22px;color:" + ink + ";font-size:24px;line-height:1.45;font-weight:700;font-family:" + heading + ";" + titleCss;
-      if (blueprint && entry.block==="plain" && !doc.blocks?.[line]) {
+      if (blueprint && (entry.block==="plain" || editorial) && !doc.blocks?.[line]) {
         content = (!staticExport && !usedPlate ? blueprintPlate : "") + '<section style="padding:16px 20px 20px">'+content+'</section>';
         usedPlate=true;
       }
@@ -339,13 +344,13 @@ function article({ load = false, staticExport = false } = {}) {
         : "border-left:4px solid " + c + ";padding:4px 12px;background-color:" + surface + ";border-radius:0 6px 6px 0;";
       if (blueprint) css = "margin:30px 0 15px;padding:10px 0 0;border-top:1px solid #90B4DE;font-size:20px;font-weight:700;color:"+ink+";line-height:1.5";
       if (blueprint) content = '<span style="color:'+c+';border-bottom:3px solid #F68549;padding-bottom:3px">'+content+'</span>';
-    } else if (marker === ">") {
+    } else if (marker === ">" || (editorial&&entry.block==="quote"&&!doc.blocks[line])) {
       css = "background-color:" + surface + ";padding:13px 16px;color:" + g + ";margin:18px 0 24px;border-left:3px solid " + c + ";border-radius:4px;font-size:" + Math.max(14, config.size - 1) + "px;line-height:" + config.leading + ";font-family:" + heading + ";overflow-wrap:anywhere;";
       if (blueprint) css="margin:20px 0;padding:14px 16px;color:"+ink+";background-color:"+surface+";border-left:4px solid "+c+";line-height:1.8";
     } else if (editable && !staticExport && (entry.block!=="flow" || doc.edits[line]?.word || doc.choices[line]?.word)) {
       // Reserve the automatic slots independently of local edits. Turning one
       // off never enables a previously suppressed occurrence further down.
-      let chosen = doc.choices[line];
+      let chosen = doc.choices[line] || (distributed?.get(line)?.kind==="drawing"?distributed.get(line):null);
       const override = doc.edits[line];
       if(chosen?.kind==="m_draw" && !validDrawing(chosen)){
         r.issues.push("第 "+line+" 行变身图形无效，已回退");
@@ -415,7 +420,7 @@ function article({ load = false, staticExport = false } = {}) {
             kind
           } = hit;
           const start = text.indexOf(word);
-          const svg = kind==="m_draw" ? morphSVG(word,kind,line,t,hit.parts) : kinetic(word,kind,line,t);
+          const svg = kind==="m_draw" ? morphSVG(word,kind,beat,t,hit.parts) : kinetic(word,kind,beat,t);
           content = (start ? leaf(text.slice(0, start)) : "") + svg + (start + word.length < text.length ? leaf(text.slice(start + word.length)) : "");
           entry.effect = hit;
           r.words.push(word);
@@ -423,7 +428,7 @@ function article({ load = false, staticExport = false } = {}) {
       }
     }
     const k=entry.block;
-    if(k!=="plain"){
+    if(k!=="plain"&&!(editorial&&!doc.blocks[line]&&["cover","quote","picture"].includes(k))){
       tally[k]=(tally[k]||0)+1;
       if(k==="slide"&&design.get(line-1)!=="slide")html+='<section data-muse-strip="" style="white-space:nowrap;overflow-x:auto;max-width:100%;margin:18px 0;padding-bottom:8px">';
       html+=magazine(entry,content,plain,t,tally[k],staticExport);
@@ -471,12 +476,12 @@ function typeset(lines){
       else if(numbersIn(s).length&&s.length<180&&!/[-负]\s*\d/.test(s))kind="chart";
       else if(/(?:→|⇒|->|—>)/.test(s)&&s.length<180)kind="flow";
       else if(/^(?:结语|总结|最后|总之|一句话总结|写在最后)[：:，]/.test(s))kind="end";
-      else if(i-lastHeading>6&&short&&/[?？]$/.test(s)&&s.length>=7&&i>2)kind="chapter";
-      else if(i-lastCard>=4&&/^(?:核心|关键|重点|结论|答案|好处|最重要|这意味着|说白了|换句话说|简单来说|我的建议|本质上)/.test(s))kind="focus";
-      else if(i>1&&rows.length>=8&&i-lastCard>=6&&i-lastHeading>=3&&s.length>=10&&s.length<=92&&!/^[`#]|https?:/.test(s)
+      else if(config.layout!=="editorial"&&i-lastHeading>6&&short&&/[?？]$/.test(s)&&s.length>=7&&i>2)kind="chapter";
+      else if(config.layout!=="editorial"&&i-lastCard>=4&&/^(?:核心|关键|重点|结论|答案|好处|最重要|这意味着|说白了|换句话说|简单来说|我的建议|本质上)/.test(s))kind="focus";
+      else if(config.layout!=="editorial"&&i>1&&rows.length>=8&&i-lastCard>=6&&i-lastHeading>=3&&s.length>=10&&s.length<=92&&!/^[`#]|https?:/.test(s)
         &&(i-lastCard>=10||/[！!：:]$/.test(s)||((i+variant*3)%7===4)))kind=["focus","quote","note"][(variant+Math.floor(i/7))%3];
     }
-    const custom=doc.blocks?.[n];
+    const custom=doc.blocks?.[n]||doc.suggestions?.[n];
     if(custom&&Object.hasOwn(blocks,custom))kind=custom;
     if(kind==="chapter"||kind==="cover")lastHeading=i;
     if(kind!=="plain")lastCard=i;
@@ -558,4 +563,125 @@ function magazine(entry,content,plain,t,seq,staticExport){
     }
   }
   return box(content,base+style);
+}
+
+
+// Identify rhetorical structure without rewriting the input. All keys below
+// refer to source line numbers, even after adding a visual divider.
+function editorialStructure(lines,design){
+  const rows=[], breaks=new Set(),commands=new Set(), beats=new Map();
+  let fenced=false,phase=1,lastQuote=-5,lastBreak=-6;
+  const separators=lines.some(s=>/^---\s*$/.test(s));
+  for(const [idx,raw] of lines.entries()){
+    const s=raw.trim();
+    if(/^```/.test(s)){fenced=!fenced;continue;}
+    if(!fenced&&s)rows.push({n:idx+1,s});
+  }
+  for(const [i,{n,s}] of rows.entries()){
+    const next=rows[i+1]?.s||"", prev=rows[i-1]?.s||"";
+    const photo=/^!\[/.test(s);
+    const command=/^(?:(?:npx|npm|pip3?|python3?|git|brew|yarn|pnpm|cargo|curl|uv|docker|go)\s+\S|\/[a-z][a-z0-9_-]*\s+\S)/i.test(s);
+    if(command&&!doc.blocks[n]&&!doc.suggestions?.[n]) commands.add(n);
+    const transition=/^(?:最近|后来|直到|接下来|第二天|转眼|再后来|回到|说到这里|到这里|换个角度|接着我们|先来看看|再看一个|再说说|最后再|下面开始|安装|使用方法|上手|准备工作|实操|实战|复盘|写在最后)/.test(s);
+    const closing=photo&&i>=rows.length*.8&&/^(?:反正|总之|最后|以后|至此|回头看)/.test(next);
+    if(!separators&&i-lastBreak>=5&&i>=5&&(transition||closing)&&!command){
+      breaks.add(n);lastBreak=i;
+    }
+    if(command||photo||/^---$/.test(s)||doc.blocks[n]||doc.suggestions?.[n]||/^(?:#|>|[-*+] |\d+[.)、])/.test(s))continue;
+    const insight=/^(?:简单来说|换句话说|一句话|说到底|说白了|我的结论|归根结底|真正重要|最重要|本质上|记住|答案是|关键在于|总结一下|最终结论)|(?:不是|并非|不要|不再|不继续|没让|没有让).{2,34}[，,](?:而是|却|但|只是)|(?:就是|原则|答案|做法|结论|简单)[：:].*(?:尽量|不要|别|应该|一定|必须)|^能.{1,12}[，,]就(?:别|不要|不必)|越.{1,14}[，,].{0,15}越/.test(s);
+    if(insight&&i>0&&i-lastQuote>=3&&s.length<=90&&!/[？?]$/.test(s)&&!/[？！?]{2}/.test(s)){
+      design.set(n,"quote");lastQuote=i;
+    }else if(/^(?:重点|要点|结论|核心观点)[：:]/.test(s))design.set(n,"focus");
+  }
+  for(const [idx,s] of lines.entries()){
+    if(!s.trim())continue;
+    const n=idx+1;
+    if(breaks.has(n))phase+=2;
+    if(/^```/.test(s)){phase++;continue;}
+    if(commands.has(n))phase++;
+    beats.set(n,phase);
+    phase+=commands.has(n)?3:2;
+  }
+  return {breaks,commands,beats};
+}
+
+function diagramFor(s){
+  const station=(x,y,r=4,ink=0)=>({points:[x-r,y-r,x+r,y-r,x+r,y+r,x-r,y+r],ink,fill:true});
+  const path=(...points)=>({points,ink:1});
+  if(/不要|禁止|无需|无法|不是|没有|不能|讣告|伤亡|去世/.test(s))return;
+  let m;
+  if((m=s.match(/地铁线路图|地铁路线图|公交线路图|列车线路图|地铁图|路线图|线路图/))){
+    const count=Math.min(9,Math.max(2,Number(s.match(/([2-9])\s*(?:个)?站/)?.[1])||6));
+    const stops=Array.from({length:count-1},(_,i)=>station(Math.round(16+(i+1)*288/count),46,i+1===Math.floor(count/2)?6:4,i+1===Math.floor(count/2)?2:0));
+    return {kind:"drawing",word:m[0],parts:[path(24,46,276,46),...stops,{...station(24,46,5,2),dx:252}]};
+  }
+  if((m=s.match(/组织架构图|树状图|层级图|组织结构图|思维导图/))){
+    return {kind:"drawing",word:m[0],parts:[path(150,11,150,39,44,39,44,66),path(150,39,256,39,256,66),path(150,39,150,66),station(150,11,7,2),...[44,150,256].map(x=>station(x,66,6)),{...station(150,19,3,1),dy:39}]};
+  }
+  if((m=s.match(/时间线示意图|时间轴示意图|时间轴图|甘特图|进度图/))){
+    return {kind:"drawing",word:m[0],parts:[path(20,68,280,68),path(30,14,120,14),path(85,32,190,32),path(163,50,268,50),{...path(30,5,30,72),ink:2,dx:237}]};
+  }
+}
+
+// Strong actions in a concrete context outrank generic mentions. At most
+// one use of each word; reserve space for illustrations and avoid duplicate
+// examples of the same metaphor in neighboring paragraphs.
+const actionGroups={
+  m_film:"剪视频 剪片子 拍视频 拍电影",voice:"口播 录音 配音 声波 麦克风 语音输入",
+  crop:"删废话 剪掉片段 剪掉多余 裁剪 截取画面",splice:"组合在一起 拼接 拼起来 合并片段",
+  m_book:"白皮书 说明书 书页 笔记本 操作手册",snap:"画条线 划线 下划线 红线",
+  launch:"直接调用 一键启动 一键运行 发布上线 发射 起飞",balance:"取舍 权衡 平衡点",
+  belt:"工作流 自动执行 自动化 流水线",fold:"压成 折叠 收起来 合上 折起来",
+  orbit:"时间戳 计时器 分秒 倒计时",film:"成片 分镜 逐帧 电影胶片",
+  compress:"做减法 精简 压缩 缩短时长",locate:"动了哪 改了哪 锚点 坐标 定位",
+  code:"命令 写代码 命令行 代码片段",relay:"连接器 中转 接力 传递",
+  m_save:"留在 收藏 保存 归档",m_send:"推送 发送 发出去 寄出",
+  grow:"发芽 萌芽 生长 破土",magnet:"磁吸 吸附 聚拢",link:"串起来 串联 连接起来",
+  speed:"加速 提速 快进",pack:"打包 封箱 封装",branch:"分支 分叉 树枝",
+  m_chat:"对话框 聊天框 发消息",m_search:"搜索 检索 搜一搜",m_loop:"反复使用 周而复始 循环",
+  press:"按下 敲击 拍桌子",pencil:"做笔记 划重点 记下来",unlock:"解锁 打开锁",
+  ripple:"涟漪 波纹 扩散",rock:"左右摇摆 来来回回",run:"跑通流程 跑通了"
+};
+const actions=Object.entries(actionGroups).flatMap(([kind,list])=>list.split(" ").map(word=>({kind,word})));
+function editorialMotion(lines,design,structure,length,blocked){
+  const pool=[], picked=new Map(), occupied=new Set(),used=new Set(),drawings=[];
+  const [stride,cap]={low:[340,12],normal:[165,24],high:[115,32]}[config.density||"normal"];
+  const limit=Math.min(cap,Math.max(3,Math.ceil(length/stride)));
+  let inCode=false,row=0;
+  for(const [idx,s] of lines.entries()){
+    const n=idx+1;
+    if(/^\s*```/.test(s)){inCode=!inCode;continue;}
+    if(inCode||!s.trim())continue;
+    row++;
+    if(structure.commands.has(n)||["cover","chapter","quote","flow"].includes(design.get(n))||
+      /^(?:#{1,6}|>|[-+*]|\d+[.)])\s+|\x60|\*\*|\]\(|:\/\/|<[^>]+>|^\s*(?:请|你是|提示词|刚才这|就选)|讣告|遇难|逝世|去世|悼念|死亡|伤亡/.test(s))continue;
+    const picture=diagramFor(s);
+    if(picture&&drawings.length<3&&!drawings.some(d=>row-d<8)&&!blocked.some(w=>picture.word.includes(w))){
+      picked.set(n,picture);drawings.push(row);continue;
+    }
+    if(sceneFor(s))continue;
+    const list=actions.filter(a=>s.includes(a.word));
+    if(/\d+\s*分钟/.test(s))list.push({kind:"m_time",word:"分钟"});
+    for(const a of [...list,...matchesFor(s,false,true),...matchesFor(s,true,true)]){
+      if(blocked.some(w=>a.word.includes(w))||!validWord(a.word,a.kind)||!Object.hasOwn(effects,a.kind))continue;
+      const start=s.indexOf(a.word),prefix=s.slice(0,start);
+      if(/(?:不要|别|未能|无需|禁止|没有|无法|不再|不能|不|没)$/.test(prefix))continue;
+      const context=(a.kind==="m_film"&&!occupied.has(a.word)&&!pool.some(p=>p.a.kind===a.kind))||
+        (a.kind==="voice"&&/\d+\s*分钟/.test(s))||
+        (a.kind==="code"&&/仓库|终端|执行|一行|这行|安装/.test(s))||
+        (a.kind==="crop"&&/^.{0,16}、/.test(s))||
+        (a.kind==="m_time"&&/分钟\s*(?:视频|时长|倒计时|之后|完成)|耗时/.test(s))||
+        (a.kind==="launch"&&s.length<25);
+      const score=(list.includes(a)?40:a.extra?0:10)+a.word.length*.4+(context?8:0)-
+        Math.min(3,start/30)-(a.word==="拼起来"?5:0)+(doc.variant?Math.sin((n+a.word.charCodeAt(0))*doc.variant)*12:0);
+      pool.push({n,row,a,score});
+    }
+  }
+  for(const {n,row,a,score} of pool.sort((a,b)=>b.score-a.score||a.n-b.n)){
+    if(picked.size>=limit)break;
+    if(picked.has(n)||occupied.has(a.word)||used.has(a.kind))continue;
+    if(score<30&&[...picked.keys()].some(k=>Math.abs(k-n)<2))continue;
+    picked.set(n,a);occupied.add(a.word);used.add(a.kind);
+  }
+  return picked;
 }

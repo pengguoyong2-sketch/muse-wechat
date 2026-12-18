@@ -514,6 +514,7 @@ select {
   header .identity svg {display:none}
   header button, header button.main {padding-inline:3px;font-size:12px}
 }
+#deep{background:#F6EDE6;color:var(--rust);padding:6px 10px;font-size:13px;margin-bottom:10px}
 #showBlocks{color:var(--rust);margin:0 0 10px;padding:3px 0;font-size:13px}
 #blockSample{max-width:390px;margin:auto}
 #blockSummary,#blockHelp{color:var(--muted);font-size:13px;line-height:1.6;margin:3px 0 10px}

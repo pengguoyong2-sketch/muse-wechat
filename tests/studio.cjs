@@ -157,6 +157,23 @@ for(const t of themes){
  assert.equal(article().rows[0].block,"plain");
  assert.equal(article().rows[6].block,"slide");
 }
+config={...defaults,layout:"editorial",theme:"blueprint-lab"};
+doc=fresh(["从想法到行动","我当时也在想，能做成吗？","可以先看一张地铁图。","关键在于先做一次实验。","记录一次口播。","npx example --help"].join("\\n"));
+const feature=article();
+assert.equal(feature.rows[0].block,"cover");
+assert.equal(feature.rows[1].block,"plain");
+assert.equal(feature.rows[2].scene.type,"drawing");
+assert.equal(feature.rows[3].block,"quote");
+assert.equal(feature.rows[4].effect.kind,"voice");
+assert(feature.rows[5].code);
+assert(!article({staticExport:true}).html.includes("<svg"));
+assert.equal(feature.plain.join(""),doc.text.replaceAll("\\n",""));
+fragments.push(feature.html);
+for(const name of ["地铁线路图","组织架构图","甘特图"])assert(validDrawing(diagramFor(name)));
+assert(!diagramFor("不要画地铁线路图。"));
+doc=fresh("参考资料\\n请帮我记录问题。\\n这是一个新的方向。\\n\\n> 这是引用。");
+assert.equal(article().rows[1].effect,null);
+assert.equal(article().rows[3].block,"quote");
 JSON.stringify(fragments)
 `, env);
 process.stdout.write(output);
