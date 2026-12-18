@@ -151,6 +151,7 @@ $("source").oninput = e => {
     }
     doc[key] = next;
   }
+  doc.planned = Object.keys(doc.choices).length > 0;
   doc.text = e.target.value;
   showImages = false;
   render();
@@ -172,13 +173,20 @@ themes.forEach((t, i) => {
   b.onclick = () => change("theme", t.theme_id);
   $("themes").append(b);
 });
-for (const key of ["author", "block", "size", "leading", "accent"]) {
+for (const key of ["author", "block", "density", "size", "leading", "accent"]) {
   $(key).oninput = e => {
     record(true);
     config[key] = ["size", "leading"].includes(key) ? Number(e.target.value) : e.target.value;
     render();
   };
 }
+$("remix").onclick = () => {
+  record();
+  doc.variant = (doc.variant || 0) + 1;
+  const old = report.words.join("/");
+  render();
+  if (report.words.join("/") === old) toast("可替换的匹配较少，可点正文段落手动指定");
+};
 $("original").onclick = () => change("accent", "");
 $("reset").onclick = () => {
   record();
@@ -235,10 +243,13 @@ function render() {
   $("count").textContent = doc.text.replace(/\s/g, "").length + " 字";
   $("undo").disabled = !before.length;
   $("redo").disabled = !after.length;
-  for (const k of ["size", "leading", "author", "block", "accent"]) {
+  for (const k of ["size", "leading", "author", "block", "density", "accent"]) {
     const value = k === "accent" ? config.accent || theme().primary : config[k];
     if (String(value) !== $(k).value) $(k).value = value;
   }
+  const fixedPlan = Object.keys(doc.choices).length > 0;
+  $("density").disabled = $("remix").disabled = fixedPlan;
+  $("planNote").hidden = !fixedPlan;
   $("sizeVal").textContent = config.size + " px";
   $("leadingVal").textContent = config.leading.toFixed(1);
   $("hex").textContent = $("accent").value.toUpperCase();
@@ -330,7 +341,7 @@ function inspect() {
   const r = report;
   show("发布前检查", '<p>' + (r.changed.length ? "第 " + r.changed.join("、") + " 行显示文字有差异，已暂停复制" : "已按行核对 " + r.rows.length + " 段可见文字，未自动改动标点") + "。另有 " + r.links.length + " 条链接、" + r.images.length + " 张远程图片、" + r.local.length + " 张内嵌图片。</p><p>" + esc(r.issues.join("\n")) + '</p>' +
     (r.images.length ? '<p>图片会请求原地址。复制时保留图片地址，请检查后台能否接收。</p><button id="load">' + (showImages ? "隐藏远程图片" : "加载远程图片") + '</button>' : "") +
-    '<p>' + (doc.planned ? "智能体选词，词库补充。" : "按内容匹配句号动效和文字动效。") + esc(r.words.join("、")) + '</p><p>检查范围为支持的 Markdown 语法转换后的文字。链接、图片和动画仍需在微信保存草稿、重开并用手机预览。异常时可导出静态版。</p><textarea id="probe" aria-label="粘贴核验" placeholder="在这里粘贴刚复制的内容，或从微信草稿复制回来核对。不会保存粘贴内容。"></textarea><p id="probeResult" role="status"></p>');
+    '<p>' + (Object.keys(doc.choices).length ? "保留逐段设置，词库补充。" : "按本地词库匹配，点击预览段落可手动调整。") + esc(r.words.join("、")) + '</p><p>检查范围为支持的 Markdown 语法转换后的文字。链接、图片和动画仍需在微信保存草稿、重开并用手机预览。异常时可导出静态版。</p><textarea id="probe" aria-label="粘贴核验" placeholder="在这里粘贴刚复制的内容，或从微信草稿复制回来核对。不会保存粘贴内容。"></textarea><p id="probeResult" role="status"></p>');
   $("probe").onpaste = event => {
     event.preventDefault();
     const html = event.clipboardData.getData("text/html");

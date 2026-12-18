@@ -129,6 +129,18 @@ fragments.push(article().html);
 doc=fresh("整理资料。",[{...drawing,word:"整理资料",kind:"m_draw",parts:[]}]);
 assert.equal(article().rows[0].effect.kind,"m_stack");
 assert.equal(article().issues.length,1);
+doc=fresh(["工作流","口播","时间戳","剪视频","剪视频","画条线","压缩","查找","连接器","配音","组合在一起","选择"].map(w=>w+"。"+"甲".repeat(100)).join("\\n"));
+config={...defaults,density:"low"};
+const sparse=article().words;
+config.density="high";
+const rich=article().words;
+assert(rich.length>sparse.length);
+assert.equal(new Set(rich).size,rich.length);
+config.block="口播";
+assert(!article().words.includes("口播"));
+doc.edits[1]={word:"工作流",kind:"snap"};
+doc.variant=2;
+assert.equal(article().rows[0].effect.kind,"snap");
 JSON.stringify(fragments)
 `, env);
 process.stdout.write(output);

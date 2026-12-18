@@ -4,6 +4,7 @@ const defaults = {
   theme: themes[0].theme_id,
   size: 16,
   leading: 1.9,
+  density: "normal",
   accent: "",
   author: "",
   block: ""
@@ -25,6 +26,7 @@ function style(input = {}) {
 function prefs(o) {
   return {
     ...style(o),
+    density: ["low","high"].includes(o.density) ? o.density : "normal",
     author: String(o.author || "").slice(0, 32),
     block: String(o.block || "")
   };
@@ -56,14 +58,55 @@ const triggers = Object.entries(effects).flatMap(([kind, [, words]]) => words.sp
   word
 })));
 
+const related = {
+  splice:"组合在一起 组合起来 合并 拼起来 整合 拼成",
+  orbit:"时间戳 时间轴 时间线 时长 时间点",
+  branch:"拆成 拆开 分成 拆分 拆解 分为",
+  fold:"收起来 收纳 折起来 汇总 总结",
+  prism:"分类 分析 分解 分别处理 区分",
+  locate:"坐标 对应位置 位置 找到 找出来 标记 锁定",
+  relay:"交给 接手 接着做 传到 传给 传递 调用",
+  belt:"工作流 自动化 批量 自动处理 自动完成",
+  code:"代码 程序 指令 命令行 输入框",
+  snap:"底线 规则 关键 核心 重点 画条线 原则 标准",
+  pack:"装进 包装 装起来 收好",
+  lens:"查找 查资料 查看 检查 核实 观察 看清楚 发现问题",
+  rock:"反复 纠结 来回 晃动 摇摆 晕了",
+  press:"落地 按下 敲定 确定 确认 点击",
+  pencil:"笔记 记录 写下 写完 写了 写文章 标注 批注",
+  run:"流程 步骤 顺序 第一步 下一步 跑起来 跑完",
+  pit:"出错 卡住 翻车 失败 出了问题 踩雷",
+  select:"选中 选择 高亮 高光 选取 筛选 选出 挑出",
+  crop:"剪掉 裁掉 删掉 删除 删废话 截图 截取 剪出来",
+  launch:"启动 上线 发布 出发 开启 开始运行",
+  compress:"做减法 浓缩 压成 缩短 减少 节省 简化 精简",
+  magnet:"收集 集中 聚合 整理好 吸引",
+  align:"匹配 对照 校对 调整 校正 排版 排列 同步",
+  voice:"口播 配乐 声音 语音 播放 听到 麦克风",
+  unlock:"打开 解开 突破 揭开 解决问题",
+  balance:"比较 对比 判断 决定 差别 区别",
+  timer:"计时 截止 倒数 等待 超时",
+  grow:"成长 增加 提升 提高 学会 进步 生长",
+  ripple:"分享 传播 影响 转发 反馈",
+  link:"关联 连接 链接 串联 接入 绑定 组合",
+  film:"短视频 镜头 剪辑 字幕 画面 渲染",
+  speed:"效率 更快 提效 快速 一瞬间",
+  m_loop:"重复 循环 每次 每天",m_book:"白皮书 读书 教程 文档 书本 翻开",
+  m_chat:"对话 提问 回复 问题 聊天 消息",m_code:"编程 写程序",
+  m_save:"保存 下载 存档",m_stack:"资料 文件夹 素材 清单 列表 目录"
+};
+const extra = Object.entries(related).flatMap(([kind,s]) =>
+  s.split(" ").map(word=>({kind,word,extra:true})));
+const allTriggers = triggers.concat(extra);
+
 function validWord(word,kind) {
   return typeof word==="string" && (/^[一-鿿]{2,7}$/.test(word) ||
     (kind==="m_time" && /^[0-9]{1,4}(分钟|秒钟|小时)$/.test(word)));
 }
 
-function recommend(line,morph=false) {
-  if (/^请帮我|^你是|^提示词[:：]|讣告|遇难|逝世|去世|悼念|死亡|伤亡/.test(line)) return null;
-  const candidates = triggers.filter(({
+function matchesFor(line,morph,expanded=false) {
+  if (/^请帮我|^你是|^提示词[:：]|讣告|遇难|逝世|去世|悼念|死亡|伤亡/.test(line)) return [];
+  const candidates = (expanded ? allTriggers : triggers).filter(({
     word
   }) => {
     const i = line.indexOf(word);
@@ -73,7 +116,53 @@ function recommend(line,morph=false) {
     const time = line.match(/(?:^|[^\d.])(\d{1,4}(?:分钟|秒钟|小时))/);
     if(time && !/不|禁止|没有|无需/.test(line.slice(0,line.indexOf(time[1])).slice(-4))) candidates.push({kind:"m_time",word:time[1]});
   }
-  return candidates.filter(a=>a.kind.startsWith("m_")===morph).sort((a, b) => b.word.length - a.word.length || line.indexOf(a.word) - line.indexOf(b.word))[0];
+  return candidates.filter(a=>a.kind.startsWith("m_")===morph).sort((a, b) => b.word.length - a.word.length || line.indexOf(a.word) - line.indexOf(b.word));
+}
+function recommend(line,morph=false) {
+  return matchesFor(line,morph)[0];
+}
+
+// Plan before rendering so that scarce effects are spread throughout the article.
+// Manual edits are applied later and never change neighboring selections.
+function distribute(lines,length,blocked) {
+  const [stride,cap] = {low:[420,10],normal:[230,16],high:[145,24]}[config.density||"normal"];
+  const target = Math.min(cap,Math.max(config.density==="low"?2:4,Math.ceil(length/stride)));
+  const pool=[], selected=new Map(), words=new Set(), counts=new Map();
+  let fence=false, row=0;
+  lines.forEach((text,i)=>{
+    if (/^\s*```/.test(text)) { fence=!fence; return; }
+    if(fence || !text.trim()) return;
+    row++;
+    if(/^(?:#{1,6}|>|[-+*]|\d+[.)])\s+|\x60|\*\*|\]\(|:\/\/|<[^>]+>|^\s*(?:请|你是|提示词|刚才这|就选)|[；;]\s*\d+[.、]/.test(text) || sceneFor(text)) return;
+    const choices = [...matchesFor(text,false,true),...matchesFor(text,true,true)]
+      .filter(a=>validWord(a.word,a.kind) && !blocked.some(w=>a.word.includes(w)));
+    if(choices.length) pool.push({line:i+1,row,choices});
+  });
+  const seed=doc.variant||0;
+  for(let n=0;n<target;n++){
+    let best=null, score=-Infinity;
+    for(const p of pool){
+      if(selected.has(p.line)) continue;
+      const gap=p.gap??row;
+      if(gap<2 && row>target*2 && length>=500) continue;
+      for(const a of p.choices){
+        if(a.kind.startsWith("m_") && gap<2) continue;
+        const count=counts.get(a.kind)||0;
+        if(words.has(a.word)||count>=2) continue;
+        const jitter=seed ? Math.sin((p.line*31+a.word.charCodeAt(0))*seed)*3 : 0;
+        const value= Math.min(2,gap*target/row)*3 - count*4 +
+          (a.extra?0:(length<500?8:3)) + a.word.length*.38 + jitter;
+        if(value>score){score=value;best={p,a};}
+      }
+    }
+    if(!best) break;
+    const {p,a}=best;
+    selected.set(p.line,a);
+    words.add(a.word);
+    counts.set(a.kind,(counts.get(a.kind)||0)+1);
+    for(const other of pool) other.gap=Math.min(other.gap??row,Math.abs(other.row-p.row));
+  }
+  return selected;
 }
 const leaf = s => '<span leaf="">' + esc(s) + '</span>';
 const marked = /`([^`]+)`|(!?)\[([^\]]*)\]\(((?:[^\s()]|\([^()]*\))*)\)|\*\*(.+?)\*\*/g;
@@ -173,6 +262,8 @@ function article({ load = false, staticExport = false } = {}) {
   let allocated = 0, periods = 0, drawings = 0, lastScene = -10;
   const sceneKinds = new Set();
   const length = doc.text.replace(/!\[[^\]]*\]\([^)]*\)|\s/g,"").length;
+  const distributed = !staticExport && !Object.keys(doc.choices).length
+    ? distribute(lines,length,blocked) : null;
   const morphLimit = Math.min(10,Math.ceil(length/550));
   let morphCount=0, lastMorph=-10;
   const budget = Math.min(6, 2 + Math.floor(length/500));
@@ -293,10 +384,10 @@ function article({ load = false, staticExport = false } = {}) {
       if (custom || forced) chosen = null;
       if (!entry.scene) {
         const allowed = a => a && a.kind !== "off" && !blocked.some(w => a.word.includes(w));
-        let auto = eligible ? (chosen || recommend(text)) : null;
+        let auto = !distributed && eligible ? (chosen || recommend(text)) : null;
         let slot = allowed(auto) && (chosen || ((used.get(auto.kind) || 0) < 2 &&
           auto.kind !== last && allocated < limit));
-        if (!chosen && !slot && eligible && morphCount<morphLimit &&
+        if (!distributed && !chosen && !slot && eligible && morphCount<morphLimit &&
             r.rows.length-lastMorph>1 && r.rows.length-lastScene>1) {
           const swap = recommend(text,true);
           if (allowed(swap) && !used.has(swap.kind)) {
@@ -314,7 +405,7 @@ function article({ load = false, staticExport = false } = {}) {
             allocated++;
           }
         }
-        const hit = override || (slot ? auto : null);
+        const hit = override || (distributed ? distributed.get(line) : (slot ? auto : null));
         if (allowed(hit) && (Object.hasOwn(effects,hit.kind) ||
           (hit.kind==="m_draw" && validDrawing(hit))) && validWord(hit.word,hit.kind) && text.includes(hit.word)) {
           const {
