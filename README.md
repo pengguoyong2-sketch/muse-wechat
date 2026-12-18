@@ -1,0 +1,79 @@
+# Muse WeChat · 让公众号里的字动起来
+
+写到「打包」，纸箱在字后合上。写到「踩过坑」，字脚跟着一滑。把一篇 Markdown 或纯文本放进 Muse，挑出值得动的几个词，其他地方留给阅读。
+
+![同一句话的原稿和排版对比，打包和踩过坑使用引擎生成的真实 SVG](assets/hero-banner.svg)
+
+**[下载 WorkBuddy 安装包](https://github.com/pengguoyong2-sketch/muse-wechat/releases/download/v1.0.0/muse-wechat-skill-1.0.0.zip)**　·　[下载可直接打开的工作台](https://github.com/pengguoyong2-sketch/muse-wechat/releases/download/v1.0.0/Muse-Blueprint-1.0.0.html)　·　[下载 32 种动效画廊](https://github.com/pengguoyong2-sketch/muse-wechat/releases/download/v1.0.0/Muse-Motions-1.0.0.html)
+
+将 ZIP 交给 WorkBuddy，告诉它「请安装 Muse WeChat，用蓝图实验室主题排版我的文章」。也可以下载工作台，用 Chrome 打开，换成自己的稿件，等动图生成后点击「复制到公众号 · GIF」。发布前请用手机微信预览。
+
+**1.0.0**　[蓝图实验室示例](examples/blueprint.md) · [生成方法](docs/svg-motion-cookbook.md) · [许可与变更](NOTICE.md)
+
+使用 Python 3.9+ 在项目目录生成新版工作台。
+
+~~~bash
+python3 engine/studio.py examples/blueprint.md --profile examples/blueprint-profile.json --plan examples/blueprint-plan.json -o lab.html
+~~~
+
+## 先试一篇自己的文章
+
+打开工作台就能看到创意动态。示例里的种子会发芽，外婆的录音会振动。换成自己的文章，Muse 会根据内容挑选合适的动作。点预览中的一段，输入原文里连续的 2 到 7 个汉字，就能换动作、停用或还原。
+
+**每个正文段落最多一处装饰**，包括局部加粗。链接、代码与配图优先保留。六套主题共享 32 种文字动效，其中 6 种有立体投影。另有 12 种行内变身，原词短暂变成图形再复原。用本地工作台试试「我打开备忘录。」在段落菜单里选择「变身 · 翻书」也能预览。网页使用主题色板和简化的标题样式。需要完整刊头、卡片和横滑组件时，让智能体读取对应主题文件。
+
+## 让动效跟着内容走
+
+写「生成三张封面」，画面展开成三格。改为「每天 8:15 自动推送」，句尾出现小钟。离线工作台有 9 类场景，数量和时间来自原文。遇到需要专门解释的概念，运行 Skill 的智能体可以为这一篇画一段新动画。换稿后自动重新匹配，专属插图需让智能体重新设计。
+
+[查看规则和限制](docs/scenes.md) · [查看换窗口示例](examples/scenes.md)
+
+~~~bash
+python3 engine/studio.py examples/scenes.md --plan examples/scenes.json -o scenes.html
+~~~
+
+## 在本地打开，或交给智能体
+
+下载并解压仓库，在根目录用 Python 3.9+ 运行。生成工作台只需要标准库，双击输出的 HTML 就能离线使用。
+
+```bash
+python3 engine/studio.py -o muse.html
+python3 engine/studio.py examples/demo-article.md -o demo.html
+```
+
+将本版 ZIP 和这段指令一起交给 WorkBuddy。
+
+> 请从附件 muse-wechat-skill-1.0.0.zip 安装或更新 Muse WeChat。读取 SKILL.md，用包内 engine/studio.py 生成默认复制 GIF 的示例工作台。
+
+## 第二次用，少调几遍
+
+- 在「排版记忆」中保存署名、主色、主题、字号、行距和禁用词。换电脑可导入偏好 JSON。
+- 在「版本」里手动保存正文与字效，随时恢复。版本留在当前浏览器，清除站点数据会丢失。重要原稿另存为 Markdown。
+- 「分享同款」只传主题、颜色、字号和行距。在线链接沿用站点访问权限，离线可互传样式码。文章不加推广尾巴。带原稿的工作台、偏好文件和导出的文章都可能含私人信息。
+
+## 发布前花一分钟检查
+
+支持标题、段落、单行引用、加粗、行内代码、围栏代码块和常用 Markdown 链接、图片。每个非空正文行独立排版，复杂表格、嵌套语法和原始 HTML 请走[高级流程](SKILL.md)。网页不调用外部模型，也不主动上传原稿。点击加载远程图片会访问图片地址。本地图片可用 `--embed-images` 打包。
+
+点「原文核对」查看提示，复制后可在检查面板粘贴回读。微信可能调整外链、图片、SVG 或动画。请按[微信验证步骤](docs/wechat-check.md)保存并重开草稿、在手机上预览。遇到异常可用「导出」里的静态 HTML，或仅关闭有问题的那一段再复制。
+
+[全部主题](themes/registry.json) · [动效组件](docs/svg-motion-cookbook.md) · [开发与验证](docs/studio.md) · [反馈问题](https://github.com/pengguoyong2-sketch/muse-wechat/issues)
+
+## 来源与致谢
+
+感谢甲木与摸鱼小李的联名项目 [gzh-design-skill](https://github.com/isjiamu/gzh-design-skill)。早期开发学习了该项目的主题组织、结构校验与预览流程，也研究了摸鱼小李公众号文章的文字动效。Muse WeChat 由阿胖独立维护。详细说明见 [NOTICE](NOTICE.md)。
+
+代码采用 [AGPL-3.0-or-later](LICENSE)，允许依许可条款商用。定制、部署及技术支持可联系维护者。
+
+## 1.0.0 · 默认 GIF 复制
+
+在 WorkBuddy 安装或更新后，必须用本包的 engine/studio.py 或 engine/preview_studio.py 重新生成页面。旧 HTML 不会自动更新。交付生成的工作台，保留内嵌脚本，不要另写复制按钮或用原始 SVG 片段替代工作台。
+
+打开页面即在本地准备动图。预览仍用 SVG。修改正文或主题后自动重新生成，等「复制到公众号 · GIF」可用时点击一次，粘贴至空白草稿并用手机预览。没有动效时直接复制正文。内置浏览器限制脚本、下载或剪贴板时，用 Chrome 打开同一 HTML 文件。
+
+GIF 固定背景，最长截取 15 秒。点击交互或无法转换的动画会提示用户确认是否保留 SVG。需要原生交互时可在「动图助手」复制原始 SVG。若微信过滤内嵌 GIF，请在助手中下载对应原件并通过公众号图片功能上传。不要自动上传、发送或发布。
+
+
+## C07 自查清单
+
+微信实测可能无法触发。普通清单优先采用静态文字行。只有明确要求交互时，使用奶油主题 C07 的整行 SVG 模板，每项独立重复一次。保留 click 和 restart="never"，圆圈继承组填色。沿用示例的操作提示，勿在其他正文中承诺微信支持点击。用 engine/preview_studio.py 生成页面。「复制互动版」保留单次打勾，刷新重置。手机预览无法打勾时，用「复制静态清单」重贴全文，保留其他 GIF 和滚动框。

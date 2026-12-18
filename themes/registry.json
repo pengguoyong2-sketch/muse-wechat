@@ -1,0 +1,126 @@
+{
+  "schema_version": "1.4",
+  "engine": "muse-wechat-skill",
+  "version": "1.0.0",
+  "shared_motion_cookbook": "docs/svg-motion-cookbook.md",
+  "kinetic_type": "engine/kinetic_type.py",
+  "shared_motion_module": "engine/motion_kit.py",
+  "default_theme": "warm-cotta-craft",
+  "themes": [
+    {
+      "id": "warm-cotta-craft",
+      "name": "暖白陶土轻刊",
+      "version": "1.1.0",
+      "status": "stable",
+      "motion_school": "warm-editorial-craft",
+      "primary_color": "#C86443",
+      "secondary_color": "#4E735A",
+      "canvas_color": "#FFFFFF",
+      "card_surface": "#F7F5F0",
+      "best_for": [
+        "AI实操教程",
+        "创作者手记",
+        "人文深度长文"
+      ],
+      "file": "themes/warm-cotta-craft.md"
+    },
+    {
+      "id": "blueprint-lab",
+      "name": "蓝图实验室",
+      "version": "1.0.0",
+      "status": "stable",
+      "motion_school": "drafting",
+      "primary_color": "#1856BA",
+      "secondary_color": "#B94822",
+      "canvas_color": "#FFFFFF",
+      "card_surface": "#EDF5FF",
+      "best_for": [
+        "工程设计",
+        "技术复盘",
+        "产品实验"
+      ],
+      "file": "themes/blueprint-lab.md",
+      "ink": "#102F55"
+    },
+    {
+      "id": "ft-salmon-briefing",
+      "name": "鲑粉商业内参",
+      "version": "1.0.0",
+      "status": "stable",
+      "motion_school": "live-data-ink",
+      "primary_color": "#990F3D",
+      "secondary_color": "#0D7680",
+      "canvas_color": "#FFFFFF",
+      "card_surface": "#FFF8F2",
+      "best_for": [
+        "商业模式拆解",
+        "搞钱与一人公司复盘",
+        "行业深度研报"
+      ],
+      "file": "themes/ft-salmon-briefing.md"
+    },
+    {
+      "id": "song-celadon-scroll",
+      "name": "宋韵天青画笺",
+      "version": "1.0.0",
+      "status": "stable",
+      "motion_school": "oriental-light-tactile",
+      "primary_color": "#5B7A72",
+      "secondary_color": "#B83B2A",
+      "canvas_color": "#FFFFFF",
+      "card_surface": "#FAF8F4",
+      "best_for": [
+        "读书文史随笔",
+        "创作者深度散文",
+        "东方品牌美学志"
+      ],
+      "file": "themes/song-celadon-scroll.md"
+    },
+    {
+      "id": "cream-journal-list",
+      "name": "奶油贴纸清单",
+      "version": "1.0.0",
+      "status": "stable",
+      "motion_school": "light-magazine-sticker",
+      "primary_color": "#2E7D5B",
+      "secondary_color": "#F59E0B",
+      "canvas_color": "#FFFFFF",
+      "card_surface": "#FFFDF6",
+      "best_for": [
+        "10大神器盘点",
+        "年度好物书单合集",
+        "新手轻松入门清单"
+      ],
+      "file": "themes/cream-journal-list.md"
+    },
+    {
+      "id": "braun-silver-minimal",
+      "name": "白银极简",
+      "version": "1.0.0",
+      "status": "stable",
+      "motion_school": "weightless-braun-silver",
+      "primary_color": "#EA580C",
+      "secondary_color": "#10B981",
+      "canvas_color": "#FFFFFF",
+      "card_surface": "#FAFAFA",
+      "best_for": [
+        "极简自动化工作流",
+        "开源项目发布",
+        "高留白科技专栏"
+      ],
+      "file": "themes/braun-silver-minimal.md"
+    }
+  ],
+  "roadmap_themes": [
+    {
+      "id": "obsidian-terminal",
+      "name": "极客暗夜终端",
+      "unlock_milestone": "500 Stars"
+    },
+    {
+      "id": "keynote-gold",
+      "name": "流光黑金发布",
+      "unlock_milestone": "1000 Stars"
+    }
+  ]
+}

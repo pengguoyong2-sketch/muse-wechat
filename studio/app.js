@@ -1,0 +1,462 @@
+// Muse WeChat · SPDX-License-Identifier: AGPL-3.0-or-later
+"use strict";
+const $ = id => document.getElementById(id);
+const {
+  themes,
+  effects,
+  depth,
+  samples,
+  blueprintPlate,
+  embedded,
+  imageWidths = {},
+  source,
+  plan,
+  profile,
+  version
+} = JSON.parse($("data").textContent);
+/*RENDER*/
+const icons = {
+  copy: "M9 9h12v12H9z M15 6V3H3v12h3",
+  clock: "M4 5v5h5 M4 10a8.5 8.5 0 1 1 1 7 M12 7v6l3 2",
+  share: "M9 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0m12-7a3 3 0 1 1-6 0 3 3 0 0 1 6 0m0 14a3 3 0 1 1-6 0 3 3 0 0 1 6 0M9 11l6-5M9 13l6 5",
+  file: "M5 2h10l4 4v16H5z M9 10h6m-6 5h5",
+  import: "M3 7V4h7l3 3h8v13H3z M7 12h10",
+  undo: "M8 5l-5 5 5 5M4 10h10q7 0 7 9",
+  redo: "M16 5l5 5-5 5m4-5H10q-7 0-7 9",
+  sliders: "M3 7h5m4 0h9M3 17h10m4 0h4M8 5h4v4H8zM13 15h4v4h-4z",
+  check: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12l3 3 5-6",
+  save: "M4 3h13l4 4v14H4zM8 21v-8h9v8M9 3v5h6V3",
+  x: "M5 5l14 14M5 19L19 5",
+  pen: "M4 20l4-1L21 6l-3-3L5 16zM14 7l3 3",
+  box: "M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10"
+};
+
+function icon(k) {
+  return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="' + icons[k] + '"/></svg>';
+}
+document.querySelectorAll("[data-i]").forEach(el => el.insertAdjacentHTML("afterbegin", icon(el.dataset.i)));
+const dialog = document.querySelector("dialog");
+
+function toast(msg) {
+  (dialog.open ? dialog : document.body).append($("toast"));
+  $("toast").textContent = msg;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => $("toast").textContent = "", 4200);
+}
+
+function show(title, html) {
+  $("dialogTitle").textContent = title;
+  $("content").innerHTML = html;
+  if (!dialog.open) dialog.showModal();
+}
+$("close").onclick = () => dialog.close();
+
+function readStore(key, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem("muse06-" + key)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function put(key, value) {
+  try {
+    localStorage.setItem("muse06-" + key, JSON.stringify(value));
+    return true;
+  } catch {
+    toast("浏览器未能保存，请导出文件备份");
+    return false;
+  }
+}
+const shared = location.hash.startsWith("#muse=") ? new URLSearchParams(location.hash.slice(6)) : null;
+const saved = prefs(profile || readStore("style", {}));
+let doc = fresh(source, plan),
+  config = {
+    ...saved,
+    ...(shared ? style(Object.fromEntries(shared)) : {})
+  };
+let before = [],
+  after = [],
+  lastEdit = 0,
+  report, showImages = false;
+
+function snapshot() {
+  return JSON.stringify({
+    doc,
+    config
+  });
+}
+
+function record(typing = false) {
+  if (!typing || Date.now() - lastEdit > 600) {
+    before.push(snapshot());
+    if (before.length > 60) before.shift();
+  }
+  lastEdit = typing ? Date.now() : 0;
+  after = [];
+}
+
+function restore(serialized) {
+  const state = JSON.parse(serialized);
+  doc = state.doc;
+  config = prefs(state.config);
+  showImages = false;
+  lastEdit = 0;
+  render();
+}
+
+function travel(stack, reverse) {
+  if (!stack.length) return;
+  reverse.push(snapshot());
+  restore(stack.pop());
+}
+$("undo").onclick = () => travel(before, after);
+$("redo").onclick = () => travel(after, before);
+
+function change(key, value) {
+  record();
+  config[key] = value;
+  render();
+}
+
+function view(name) {
+  document.body.dataset.view = name;
+  document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === name));
+}
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => view(b.dataset.view));
+
+function setSource(text) {
+  record();
+  doc = fresh(text.replace(/\r\n?/g, "\n"));
+  showImages = false;
+  render();
+  $("scroll").scrollTop = 0;
+}
+$("source").oninput = e => {
+  record(true);
+  const a = doc.text.split("\n"),
+    b = e.target.value.split("\n");
+  // Retain selections on the unchanged prefix and suffix only, never search
+  // for a repeated sentence elsewhere in the article.
+  let i = 0,
+    j = 0;
+  while (i < Math.min(a.length, b.length) && a[i] === b[i]) i++;
+  while (j < Math.min(a.length, b.length) - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+  for (const key of ["edits", "choices"]) {
+    const next = {};
+    for (const [s, v] of Object.entries(doc[key])) {
+      const n = Number(s);
+      if (n <= i) next[n] = v;
+      else if (n > a.length - j) next[n + b.length - a.length] = v;
+    }
+    doc[key] = next;
+  }
+  doc.text = e.target.value;
+  showImages = false;
+  render();
+};
+$("clear").onclick = () => {
+  setSource("");
+  $("source").focus();
+};
+$("sample").onclick = () => {
+  record();
+  doc = fresh(source, plan);
+  showImages = false;
+  render();
+  $("scroll").scrollTop = 0;
+};
+themes.forEach((t, i) => {
+  const b = document.createElement("button");
+  b.innerHTML = '<b style="font-family:' + ([0, 2, 3].includes(i) ? serif : t.font_text) + ';color:' + t.primary + '">Aa<i style="--a:' + t.secondary + ';--b:' + t.primary + '"></i></b>' + esc(t.name);
+  b.onclick = () => change("theme", t.theme_id);
+  $("themes").append(b);
+});
+for (const key of ["author", "block", "size", "leading", "accent"]) {
+  $(key).oninput = e => {
+    record(true);
+    config[key] = ["size", "leading"].includes(key) ? Number(e.target.value) : e.target.value;
+    render();
+  };
+}
+$("original").onclick = () => change("accent", "");
+$("reset").onclick = () => {
+  record();
+  config = {
+    ...defaults
+  };
+  render();
+};
+$("saveProfile").onclick = () => {
+  if (put("style", prefs(config))) toast("已记住排版偏好，未保存正文");
+};
+$("forget").onclick = () => {
+  if (put("style", {})) toast("已清除记忆，本篇保持不变");
+};
+
+function download(name, text, type = "text/plain") {
+  const link = document.createElement("a");
+  link.download = name;
+  link.href = URL.createObjectURL(new Blob([text], {
+    type: type + ";charset=utf-8"
+  }));
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
+
+function pick(accept, callback) {
+  const input = $("file");
+  input.value = "";
+  input.accept = accept;
+  input.onchange = async () => {
+    if (!input.files.length) return;
+    try {
+      callback(await input.files[0].text());
+    } catch {
+      toast("读取失败，请检查文件内容与格式");
+    }
+  };
+  input.click();
+}
+$("import").onclick = () => pick(".md,.markdown,.txt", setSource);
+$("importProfile").onclick = () => pick(".json", text => {
+  const obj = JSON.parse(text);
+  if (!themes.some(t => t.theme_id === resolveTheme(obj.theme))) throw Error();
+  record();
+  config = prefs(obj);
+  render();
+  toast("已应用偏好");
+});
+$("exportProfile").onclick = () => download("muse-profile.json", JSON.stringify(prefs(config), null, 2), "application/json");
+
+function render() {
+  const s = $("source");
+  if (s.value !== doc.text) s.value = doc.text;
+  $("count").textContent = doc.text.replace(/\s/g, "").length + " 字";
+  $("undo").disabled = !before.length;
+  $("redo").disabled = !after.length;
+  for (const k of ["size", "leading", "author", "block", "accent"]) {
+    const value = k === "accent" ? config.accent || theme().primary : config[k];
+    if (String(value) !== $(k).value) $(k).value = value;
+  }
+  $("sizeVal").textContent = config.size + " px";
+  $("leadingVal").textContent = config.leading.toFixed(1);
+  $("hex").textContent = $("accent").value.toUpperCase();
+  [...$("themes").children].forEach((b, i) => b.setAttribute("aria-pressed", themes[i].theme_id === config.theme));
+  const r = report = article({ load: showImages });
+  $("paper").innerHTML = r.html;
+  const nodes = [...$("paper").firstElementChild.children].filter(el => el.textContent || el.querySelector("img") || el.style.minHeight);
+  if (config.author.trim()) nodes.shift();
+  const targets = [...$("paper").querySelectorAll("a")].map(a => a.getAttribute("href"));
+  if (JSON.stringify(targets) !== JSON.stringify(r.links)) r.issues.push("链接地址与输入不一致，请检查");
+  if ($("paper").querySelectorAll("img").length !== r.local.length + (showImages ? r.images.length : 0)) r.issues.push("图片数量不一致，请检查");
+  r.rows.forEach((row, i) => {
+    const node = nodes[i];
+    if (node?.textContent !== r.plain[i]) r.changed.push(row.line);
+    if (node?.tagName === "P") node.onclick = e => {
+      e.preventDefault();
+      if (getSelection().isCollapsed) edit(row);
+    };
+  });
+  $("paper").querySelectorAll("a").forEach(a => a.onclick = e => e.preventDefault());
+  Array.from($("paper").querySelectorAll("img")).forEach((img, i) => {
+    img.onerror = () => {
+      if (report === r) {
+        r.issues.push("第 " + (i + 1) + " 张图片无法加载");
+        status();
+      }
+    };
+  });
+
+  function status() {
+    const warn = r.issues.length || r.changed.length || r.images.length || r.local.length;
+    $("inspect").classList.toggle("warn", !!warn);
+    $("inspect").innerHTML = icon("check") + (warn ? "查看检查" : "原文核对") + " · " + r.words.length + " 处动效";
+  }
+  status();
+  $("export").disabled = !doc.text.trim();
+  prepareWechat($("paper"),$("copy"),!doc.text.trim());
+}
+
+function edit(row) {
+  if (!row.editable) {
+    toast("含链接、代码、引用或已有强调，已保留原样");
+    return;
+  }
+  const {
+    line,
+    text,
+    effect
+  } = row;
+  const opts = Object.entries(effects).map(([k, [label]]) => '<option value="' + k + '">' + label + (depth.includes(k) ? " · 立体" : "") + '</option>').join("");
+  show("第 " + line + " 行 · 仅修改本段", '<p>' + esc(text) + '</p><label>原词<input maxlength="7" id="word" placeholder="原文中连续 2–7 个汉字"></label><label>动效<select id="kind">' + opts + '</select></label><div id="effectDemo"></div><div class="row"><button id="apply" class="main">应用</button><button id="disable">本段静态</button><button id="auto">还原</button></div><div class="row"><button id="never">禁用此词</button></div>');
+  if (row.scene) $("effectDemo").insertAdjacentHTML("beforebegin", "<p>"+(row.scene.type==="drawing"?"文章专属插图":"句号动效")+" · "+esc(row.scene.word)+"。应用字效会替换本段插图，还原可恢复。</p>");
+  const chosen = doc.edits[line]?.word ? doc.edits[line] : (effect?.kind==="m_draw" ? {word:effect.word,kind:"m_stack"} : effect) || recommend(text) || recommend(text,true) || (row.scene && {word:(row.scene.word.match(/[一-鿿]{2,7}/)||[])[0]});
+  $("word").value = chosen?.word || "";
+  $("kind").value = chosen?.kind || "grow";
+  const valid = () => validWord($("word").value,$("kind").value) && text.includes($("word").value);
+
+  function demo() {
+    $("effectDemo").innerHTML = valid() ? kinetic($("word").value, $("kind").value, 0, theme()) : "";
+    if ($("kind").value.startsWith("m_")) $("effectDemo").querySelector("svg")?.setCurrentTime?.(3);
+  }
+  $("word").oninput = $("kind").onchange = demo;
+  demo();
+
+  function commit(option, block) {
+    if ((option && option.kind !== "off" || block) && !valid()) return toast("请选原文连续 2–7 个汉字，变身秒表也可用 5分钟 等时长");
+    record();
+    if (block) config.block = [config.block, $("word").value].filter(Boolean).join("，");
+    if (option) doc.edits[line] = option;
+    else delete doc.edits[line];
+    dialog.close();
+    render();
+    if (block) toast("已禁用，可在排版记忆中保存偏好");
+  }
+  $("apply").onclick = () => commit({
+    word: $("word").value,
+    kind: $("kind").value
+  });
+  $("disable").onclick = () => commit({
+    kind: "off"
+  });
+  $("auto").onclick = () => commit(null);
+  $("never").onclick = () => commit({
+    kind: "off"
+  }, true);
+}
+
+function inspect() {
+  const r = report;
+  show("发布前检查", '<p>' + (r.changed.length ? "第 " + r.changed.join("、") + " 行显示文字有差异，已暂停复制" : "已按行核对 " + r.rows.length + " 段可见文字，未自动改动标点") + "。另有 " + r.links.length + " 条链接、" + r.images.length + " 张远程图片、" + r.local.length + " 张内嵌图片。</p><p>" + esc(r.issues.join("\n")) + '</p>' +
+    (r.images.length ? '<p>图片会请求原地址。复制时保留图片地址，请检查后台能否接收。</p><button id="load">' + (showImages ? "隐藏远程图片" : "加载远程图片") + '</button>' : "") +
+    '<p>' + (doc.planned ? "智能体选词，词库补充。" : "按内容匹配句号动效和文字动效。") + esc(r.words.join("、")) + '</p><p>检查范围为支持的 Markdown 语法转换后的文字。链接、图片和动画仍需在微信保存草稿、重开并用手机预览。异常时可导出静态版。</p><textarea id="probe" aria-label="粘贴核验" placeholder="在这里粘贴刚复制的内容，或从微信草稿复制回来核对。不会保存粘贴内容。"></textarea><p id="probeResult" role="status"></p>');
+  $("probe").onpaste = event => {
+    event.preventDefault();
+    const html = event.clipboardData.getData("text/html");
+    const text = event.clipboardData.getData("text/plain");
+    // Count tags as text. Never inject clipboard markup into a live document.
+    const count = pattern => (html.match(pattern) || []).length;
+    const compact = s => s.replace(/\s+/g, "");
+    const expected = [config.author.trim(), ...r.plain].join("");
+    $("probeResult").textContent = [
+      html ? "有富文本" : "未检测到富文本",
+      text ? (compact(text) === compact(expected) ? "纯文字一致（忽略空白）" : "纯文字有差异，请复核") : "未检测到纯文字",
+      "内嵌 GIF " + count(/data:image\/gif/gi) + " · 自动转换 " + (gifJobs.get($("paper"))?.count||0),
+      "SVG " + count(/<svg\b/gi),
+      "链接 " + count(/<a\b/gi) + "/" + r.links.length,
+      "图片 " + count(/<img\b/gi)
+    ].join(" · ");
+  };
+  if ($("load")) $("load").onclick = () => {
+    showImages = !showImages;
+    dialog.close();
+    render();
+  };
+}
+$("inspect").onclick = inspect;
+$("copy").onclick = () => {
+  if (report.changed.length || report.images.length && !showImages) return inspect();
+  if (!document.querySelector("#paper").textContent.trim() && !$("paper").querySelector("img")) return toast("请先输入正文");
+  view("preview");
+  copyWechat($("paper"), [config.author.trim(), ...report.plain].filter(Boolean).join("\n"), toast);
+};
+$("export").onclick = () => {
+  show("导出文章", '<p>HTML 是正文片段，保留远程图片地址。静态版把动画词还原为正文。</p><div class="row"><button id="html" class="main">GIF 排版</button><button id="originalSvg">原始 SVG</button><button id="static">静态 HTML</button><button id="md">原稿 MD</button></div>');
+
+  function exportHTML(staticExport) {
+    if (report.changed.length) return inspect();
+    download(staticExport ? "muse-static.html" : "muse-play.html", article({ load: true, staticExport }).html, "text/html");
+  }
+  $("originalSvg").onclick = () => exportHTML(false);
+  $("html").onclick = () => {
+    const job=gifJobs.get($("paper"));
+    if(report.changed.length || report.images.length && !showImages)return inspect();
+    if(!job?.html)return alert("请等待动图生成完成");
+    if(job.failed.length && !confirm("部分动效只能保留 SVG，继续导出？"))return;
+    download("muse-gif.html",'<meta charset="utf-8">'+job.html,"text/html");
+  };
+  $("static").onclick = () => exportHTML(true);
+  $("md").onclick = () => download("muse.md", doc.text, "text/markdown");
+};
+$("history").onclick = function history() {
+  const versions = readStore("versions", []);
+  show("文章版本", '<p>手动保存当前原稿、样式和字效调整，仅存此浏览器。清除浏览数据后版本会丢失。</p><button id="snapshot" class="main">保存当前版本</button>' +
+    versions.map((v, i) => '<div class="row"><strong>' + esc(v.name) + '</strong><button data-index="' + i + '">恢复</button><button data-remove="' + i + '">删除</button></div><small>' + esc(v.time) + '</small>').join(""));
+  $("snapshot").onclick = () => {
+    versions.unshift({
+      name: doc.text.trim().slice(0, 20) || "空白稿",
+      time: new Date().toLocaleString(),
+      state: snapshot()
+    });
+    if (put("versions", versions)) history();
+  };
+  document.querySelectorAll("[data-index]").forEach(b => b.onclick = () => {
+    record();
+    restore(versions[b.dataset.index].state);
+    dialog.close();
+    toast("已恢复，可撤销");
+  });
+  document.querySelectorAll("[data-remove]").forEach(b => b.onclick = () => {
+    if (b.textContent !== "确认删除") {
+      b.textContent = "确认删除";
+      return;
+    }
+    versions.splice(Number(b.dataset.remove), 1);
+    if (put("versions", versions)) history();
+  });
+};
+
+function copyBox(text) {
+  $("code").value = text;
+  $("copyText").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("已复制");
+    } catch {
+      $("code").select();
+      toast("已选中，请手动复制");
+    }
+  };
+}
+const repo = "https://github.com/pengguoyong2-sketch/muse-wechat";
+$("share").onclick = () => {
+  const url = new URL(location.href);
+  url.hash = "";
+  url.search = "";
+  const online = /^https?:$/.test(url.protocol);
+  const code = "#muse=" + new URLSearchParams(style(config));
+  show("分享同款", '<p>仅包含主题、颜色、字号和行距。不会带上原稿、配图、署名或禁用词。' + (online ? "接收者需有站点访问权限。" : "把样式码发给同样使用 Muse 的朋友。") + '</p><textarea readonly id="code" aria-label="同款样式"></textarea><div class="row"><button class="main" id="copyText">复制' + (online ? "链接" : "样式码") + '</button><button id="paste">导入样式码</button></div>');
+  copyBox((online ? url.href : "") + code);
+  $("paste").onclick = () => {
+    show("套用同款", '<textarea id="incoming" placeholder="粘贴同款链接或 #muse= 样式码"></textarea><button id="use" class="main">应用到本文</button>');
+    $("use").onclick = () => {
+      const params = new URLSearchParams($("incoming").value.trim().split("#muse=")[1]);
+      if (!themes.some(t => t.theme_id === resolveTheme(params.get("theme")))) return toast("请检查样式码");
+      record();
+      config = {
+        ...config,
+        ...style(Object.fromEntries(params))
+      };
+      dialog.close();
+      render();
+    };
+  };
+};
+$("install").onclick = () => {
+  show("安装 Muse WeChat · " + version, '<p>将本版安装包与以下指令一起交给 WorkBuddy。源码随 ZIP 提供。阿胖维护 · AGPL-3.0-or-later · 不附担保。gifenc 使用 MIT 许可。详见包内 LICENSE 和 NOTICE.md。</p><textarea readonly id="code" aria-label="安装指令"></textarea><div class="row"><button id="copyText" class="main">复制指令</button><a href="' + repo + '" target="_blank" rel="noopener noreferrer">项目源码</a></div>');
+  copyBox("请从附件 muse-wechat-skill-" + version + ".zip 安装或更新 Muse WeChat，读取 SKILL.md，用包内 engine/studio.py 生成默认复制 GIF 的示例工作台。");
+};
+view("preview");
+render();
+window.addEventListener("hashchange", () => {
+  if (!location.hash.startsWith("#muse=")) return;
+  record();
+  config = {
+    ...config,
+    ...style(Object.fromEntries(new URLSearchParams(location.hash.slice(6))))
+  };
+  render();
+  toast("已套用同款样式");
+});
+if (shared) toast("已套用同款样式，可换成自己的原稿");
