@@ -1,12 +1,14 @@
 # Muse WeChat · 让公众号里的字动起来
 
+**[在线体验排版工作台](https://pengguoyong2-sketch.github.io/muse-wechat/)**　·　[在线预览 32 种动效](https://pengguoyong2-sketch.github.io/muse-wechat/gallery.html)　·　**[下载 WorkBuddy 安装包](https://github.com/pengguoyong2-sketch/muse-wechat/releases/download/v1.0.0/muse-wechat-skill-1.0.0.zip)**
+
 写到「打包」，纸箱在字后合上。写到「踩过坑」，字脚跟着一滑。把一篇 Markdown 或纯文本放进 Muse，挑出值得动的几个词，其他地方留给阅读。
 
 ![同一句话的原稿和排版对比，打包和踩过坑使用引擎生成的真实 SVG](assets/hero-banner.svg)
 
-**[下载 WorkBuddy 安装包](https://github.com/pengguoyong2-sketch/muse-wechat/releases/download/v1.0.0/muse-wechat-skill-1.0.0.zip)**　·　[下载可直接打开的工作台](https://github.com/pengguoyong2-sketch/muse-wechat/releases/download/v1.0.0/Muse-Blueprint-1.0.0.html)　·　[下载 32 种动效画廊](https://github.com/pengguoyong2-sketch/muse-wechat/releases/download/v1.0.0/Muse-Motions-1.0.0.html)
+点击「写原稿」换成自己的文章，再点「看效果」预览排版。等动图生成后，点击「复制到公众号 · GIF」，粘贴到公众号草稿里，发布前请用手机微信预览。
 
-将 ZIP 交给 WorkBuddy，告诉它「请安装 Muse WeChat，用蓝图实验室主题排版我的文章」。也可以下载工作台，用 Chrome 打开，换成自己的稿件，等动图生成后点击「复制到公众号 · GIF」。发布前请用手机微信预览。
+**安装或离线使用**　将 ZIP 交给 WorkBuddy，告诉它「请安装 Muse WeChat，用蓝图实验室主题排版我的文章」。也可以下载[离线工作台](https://github.com/pengguoyong2-sketch/muse-wechat/releases/download/v1.0.0/Muse-Blueprint-1.0.0.html)或[离线动效画廊](https://github.com/pengguoyong2-sketch/muse-wechat/releases/download/v1.0.0/Muse-Motions-1.0.0.html)，用 Chrome 打开。
 
 **1.0.0**　[蓝图实验室示例](examples/blueprint.md) · [生成方法](docs/svg-motion-cookbook.md) · [许可与变更](NOTICE.md)
 
@@ -20,7 +22,7 @@ python3 engine/studio.py examples/blueprint.md --profile examples/blueprint-prof
 
 打开工作台就能看到创意动态。示例里的种子会发芽，外婆的录音会振动。换成自己的文章，Muse 会根据内容挑选合适的动作。点预览中的一段，输入原文里连续的 2 到 7 个汉字，就能换动作、停用或还原。
 
-**每个正文段落最多一处装饰**，包括局部加粗。链接、代码与配图优先保留。六套主题共享 32 种文字动效，其中 6 种有立体投影。另有 12 种行内变身，原词短暂变成图形再复原。用本地工作台试试「我打开备忘录。」在段落菜单里选择「变身 · 翻书」也能预览。网页使用主题色板和简化的标题样式。需要完整刊头、卡片和横滑组件时，让智能体读取对应主题文件。
+**每个正文段落最多一处装饰**，包括局部加粗。链接、代码与配图优先保留。六套主题共享 32 种文字动效，其中 6 种有立体投影。另有 12 种行内变身，原词短暂变成图形再复原。用工作台试试「我打开备忘录。」在段落菜单里选择「变身 · 翻书」也能预览。网页使用主题色板和简化的标题样式。需要完整刊头、卡片和横滑组件时，让智能体读取对应主题文件。
 
 ## 让动效跟着内容走
 
